@@ -1,0 +1,12 @@
+# Cognee MCP for this repository only. Start the local stack with docker compose up -d.
+[mcp_servers.cognee]
+url = "http://127.0.0.1:18001/mcp"
+
+[mcp_servers.cognee.tools.remember]
+approval_mode = "approve"
+
+[mcp_servers.cognee.tools.recall]
+approval_mode = "approve"
+
+[mcp_servers.cognee.tools.cognify_status]
+approval_mode = "approve"

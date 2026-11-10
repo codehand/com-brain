@@ -1,0 +1,9 @@
+# The published UI still includes localhost:8000 in several browser and server
+# bundles. Pin its image and replace that baked-in API URL for this project.
+FROM cognee/cognee-ui@sha256:a2efa6bc0d6f5db70efba5e4069112984d79aa456230f09ffee2352b6e4a8040
+
+USER root
+RUN find /app/.next -type f -name '*.js' -exec sed -i \
+    's#http://localhost:8000#http://cognee.localhost:18000#g' {} + \
+    && ! grep -R -q 'http://localhost:8000' /app/.next/static /app/.next/server
+USER nextjs
