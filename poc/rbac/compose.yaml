@@ -1,0 +1,131 @@
+name: mcom-rbac-poc
+
+x-cognee-env: &cognee-env
+  ENV: prod
+  ENABLE_BACKEND_ACCESS_CONTROL: "true"
+  REQUIRE_AUTHENTICATION: "true"
+  DB_PROVIDER: postgres
+  DB_HOST: 127.0.0.1
+  DB_PORT: "5432"
+  DB_NAME: cognee
+  DB_USERNAME: cognee
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?Run ./init.sh first}
+  VECTOR_DB_PROVIDER: pgvector
+  VECTOR_DB_HOST: 127.0.0.1
+  VECTOR_DB_PORT: "5432"
+  VECTOR_DB_NAME: cognee
+  VECTOR_DB_USERNAME: cognee
+  VECTOR_DB_PASSWORD: ${POSTGRES_PASSWORD:?Run ./init.sh first}
+  VECTOR_DATASET_DATABASE_HANDLER: pgvector
+  GRAPH_DATABASE_PROVIDER: neo4j
+  GRAPH_DATABASE_URL: bolt://127.0.0.1:7687
+  GRAPH_DATABASE_NAME: neo4j
+  GRAPH_DATABASE_USERNAME: neo4j
+  GRAPH_DATABASE_PASSWORD: ${NEO4J_PASSWORD:?Run ./init.sh first}
+  GRAPH_DATASET_DATABASE_HANDLER: neo4j_community
+  NEO4J_ENCRYPTION_KEY: ${NEO4J_ENCRYPTION_KEY:?Run ./init.sh first}
+  NEO4J_COMMUNITY_IMAGE: mcom-rbac-poc-neo4j-apoc:local
+  NEO4J_COMMUNITY_MAX_CONTAINERS: "4"
+  DATA_ROOT_DIRECTORY: /cognee-storage/data
+  SYSTEM_ROOT_DIRECTORY: /cognee-storage/system
+  HF_HOME: /cognee-storage/cache/huggingface
+  EMBEDDING_PROVIDER: fastembed
+  EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+  EMBEDDING_DIMENSIONS: "384"
+  LLM_PROVIDER: openai
+  LLM_MODEL: openai/gpt-5.6-luna
+  DEFAULT_USER_EMAIL: owner@example.com
+  DEFAULT_USER_PASSWORD: ${DEFAULT_USER_PASSWORD:?Run ./init.sh first}
+  FASTAPI_USERS_JWT_SECRET: ${FASTAPI_USERS_JWT_SECRET:?Run ./init.sh first}
+
+x-cognee-base: &cognee-base
+  build:
+    context: .
+    dockerfile: Dockerfile.cognee
+  image: mcom-rbac-poc-cognee:local
+  user: "0:0" # PoC only: access to the isolated daemon's Docker socket.
+  network_mode: host # Handler uses bolt://localhost:<published-port>.
+  environment: *cognee-env
+  volumes:
+    - cognee_storage:/cognee-storage
+    - /var/run/docker.sock:/var/run/docker.sock
+  healthcheck:
+    interval: 20s
+    timeout: 8s
+    retries: 8
+    start_period: 90s
+
+services:
+  postgres:
+    image: pgvector/pgvector@sha256:7d0a41464797aeb9862dfdc0bbf1526b82cfd324cdd8036df19e3545f4a9ccb8
+    network_mode: host
+    environment:
+      POSTGRES_USER: cognee
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./init.sh first}
+      POSTGRES_DB: cognee
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U cognee -d cognee"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  neo4j:
+    build:
+      context: .
+      dockerfile: Dockerfile.neo4j
+    image: mcom-rbac-poc-neo4j-apoc:local
+    network_mode: host
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?Run ./init.sh first}
+    volumes:
+      - neo4j_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#neo4j/}\" \"SHOW PROCEDURES YIELD name WHERE name = 'apoc.create.addLabels' RETURN name\" 2>/dev/null | grep -Fq 'apoc.create.addLabels'"]
+      interval: 10s
+      timeout: 8s
+      retries: 30
+      start_period: 30s
+
+  cognee-1:
+    <<: *cognee-base
+    environment:
+      <<: *cognee-env
+      HTTP_PORT: "28000"
+      BIND_ADDRESS: 127.0.0.1
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:28000/health"]
+      interval: 20s
+      timeout: 8s
+      retries: 8
+      start_period: 90s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+
+  cognee-2:
+    <<: *cognee-base
+    environment:
+      <<: *cognee-env
+      HTTP_PORT: "28002"
+      BIND_ADDRESS: 127.0.0.1
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:28002/health"]
+      interval: 20s
+      timeout: 8s
+      retries: 8
+      start_period: 90s
+    depends_on:
+      cognee-1:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+    name: mcom-rbac-poc-postgres
+  neo4j_data:
+    name: mcom-rbac-poc-neo4j-base
+  cognee_storage:
+    name: mcom-rbac-poc-storage

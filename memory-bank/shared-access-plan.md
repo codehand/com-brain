@@ -1,6 +1,6 @@
 # Kế hoạch phân quyền cho Cognee dùng chung
 
-**Trạng thái:** đề xuất để review, 2026-11-10. Chưa áp dụng thay đổi runtime hoặc di chuyển dữ liệu.
+**Trạng thái:** kế hoạch đã bắt đầu. Giai đoạn 0 đã kiểm kê và restore; Giai đoạn 1 đã có [PoC staging](./phase-1-poc.md) nhưng chưa qua cổng `cognify`/recall có nội dung. Chưa áp dụng thay đổi runtime production hoặc di chuyển dữ liệu.
 **Concept:** [shared-access-concept.md](./shared-access-concept.md).
 
 ## Kết quả cần đạt
@@ -36,7 +36,7 @@ flowchart LR
 ```
 
 - API: `ENABLE_BACKEND_ACCESS_CONTROL=true`, `REQUIRE_AUTHENTICATION=true`; giữ cùng JWT secret trên hai instance. Mọi lối vào phải đi qua chính sách xác thực và ACL của Cognee.
-- Graph: đề xuất Neo4j Enterprise/Aura với database theo dataset để giữ mô hình hai API instance. Neo4j Community hiện tại không đáp ứng handler `neo4j` mặc định. Handler `neo4j_community` (một container/dataset) là phương án PoC nếu không có license, không chọn mặc định cho vận hành lâu dài trước khi đo chi phí và quyền Docker cần cấp.
+- Graph: với ràng buộc ưu tiên OSS được chốt ngày 2026-11-12, PoC phải thử phương án cô lập dataset bằng backend OSS trước. Neo4j Community hiện tại không đáp ứng handler `neo4j` mặc định. Handler `neo4j_community` là một ứng viên nhưng cần điều chỉnh/kiểm chứng đường kết nối từ hai API container, quyền Docker và backup các volume theo dataset; chưa chọn nó cho production. Neo4j Enterprise/Aura chỉ là phương án cần quyết định lại nếu PoC OSS không đạt.
 - Vector: giữ pgvector; dùng handler `pgvector` (database theo dataset) hoặc `pgvector_shared` (schema theo dataset) sau khi thử nghiệm quyền tạo database, khả năng backup và mức cô lập cần thiết. Mặc định đề xuất database theo dataset.
 - MCP: không tiếp tục dùng một HTTP MCP server với một backend token cho mọi người. Ưu tiên tiến trình MCP riêng cho mỗi user/agent client với key của chính user đó; nếu cần một endpoint HTTP chung, gateway phải xác thực từng request và truyền đúng danh tính. Key nằm ngoài Git và có quy trình cấp/thu hồi.
 - Dataset chia sẻ: dùng UUID khi gọi API. Cần bổ sung `dataset_id` cho MCP `remember`, `dataset_ids` cho `recall`, và kiểm tra các tool liên quan trước khi bật grant cho người khác. Cập nhật skill/prompt project để dùng UUID cho dataset được share.
@@ -47,18 +47,18 @@ flowchart LR
 
 1. Kiểm kê phiên bản image, danh sách dataset ID/chủ sở hữu, số lượng dữ liệu, nguồn file gốc và các client đang kết nối. Ghi metadata tổng hợp, không đưa nội dung memory hay key vào Git.
 2. Chạy `scripts/backup.sh` khi có cửa sổ dừng ghi. Thử restore vào môi trường tách biệt và xác nhận đọc được mẫu dữ liệu bằng API/MCP; backup chưa thử restore không được coi là phương án rollback đã kiểm chứng.
-3. Chốt số user, tenant/team, quyền truy cập từ mạng, yêu cầu license Neo4j và nguồn dữ liệu có thể ingest lại.
+3. Ghi nhận phạm vi 2–10 người, một nhóm, chỉ trên máy này, ưu tiên OSS; xác nhận nguồn dữ liệu có thể ingest lại và ma trận quyền thực tế.
 
 **Đạt khi:** có inventory, backup khôi phục được, ma trận quyền được chủ dữ liệu duyệt. **Không động vào stack đang chạy** trong giai đoạn khảo sát.
 
 ### 1. Chứng minh backend cô lập được dữ liệu
 
-1. Dựng staging riêng với hai Cognee API, Postgres/pgvector và graph backend đã chọn; dùng image digest được pin.
+1. Dựng staging riêng với hai Cognee API, Postgres/pgvector và ứng viên graph backend OSS; dùng image digest được pin. Với `neo4j_community`, kiểm tra cụ thể: handler gọi Docker CLI, phát hành Bolt tại `localhost` của Docker host, tạo một container và một volume theo dataset. Cần chứng minh hai API container cùng kết nối được và các volume mới được backup/restore.
 2. Bật access control và xác thực trên staging. Tạo hai user, hai dataset, ít nhất một grant `read` và một grant `write`.
 3. Kiểm tra từng API instance: owner ghi/đọc được; user không có grant nhận từ chối; user có `read` không ghi/xóa được; truy vấn không chỉ định dataset không thấy dữ liệu ngoài quyền; graph traversal không lẫn dataset.
 4. Đo dung lượng và thời gian tạo database/schema theo dataset. Kiểm tra cả backup/restore của backend mới; nếu chọn Aura hoặc dịch vụ graph từ xa, backup volume Neo4j hiện tại không bao phủ nó.
 
-**Đạt khi:** backend đáp ứng ma trận quyền qua cả hai API và restore được. Nếu Neo4j Enterprise/Aura không khả dụng, dừng tại cổng quyết định backend; không bật cờ trên Neo4j Community hiện tại chỉ để thử trên production.
+**Đạt khi:** backend OSS đáp ứng ma trận quyền qua cả hai API và restore được. Nếu không có phương án OSS đạt, dừng tại cổng quyết định kiến trúc: thay đổi backend, số API instance hoặc chính sách license sau khi người dùng review; không bật cờ trên Neo4j Community production để thử.
 
 ### 2. Danh tính, role và điểm vào
 
@@ -112,15 +112,16 @@ flowchart LR
 
 | Vấn đề | Tác động | Đề xuất |
 | --- | --- | --- |
-| License/backend Neo4j | Community không có multi-database cho handler mặc định | Ưu tiên Enterprise/Aura nếu có license; nếu không, PoC handler Community hoặc xem lại kiến trúc trước khi triển khai |
+| Backend graph OSS | Community không có multi-database cho handler mặc định; handler `neo4j_community` cần Docker host, Bolt localhost và volume riêng | PoC trên staging với hai API và backup đầy đủ; nếu không đạt, xem lại ràng buộc kiến trúc trước khi triển khai |
 | MCP chỉ nhận tên dataset | Shared dataset không thể nhắm đích an toàn bằng tên | Bổ sung dataset ID vào MCP trước khi rollout role/grant |
 | Một MCP token dùng chung | Mọi client có cùng quyền | MCP theo user hoặc gateway có xác thực; bỏ endpoint chung cũ |
 | Dữ liệu chế độ cũ | Bật cờ không tự chuyển dữ liệu | Backup + staging + thử import/ingest lại + cutover riêng |
 | Hai API và UI | Có thể lệch auth/session hoặc đi vòng ingress | Test cùng JWT secret, ACL trên cả hai và route UI qua điểm vào chung |
 
-**Cần chốt trước khi code:** (1) có thể dùng Neo4j Enterprise/Aura không; (2) số người/tenant và tập dataset cần share; (3) chạy chỉ trên máy local hay truy cập từ mạng; (4) nguồn dữ liệu nào có thể ingest lại; (5) MCP stdio per-user có phù hợp các client đang dùng không. Các lựa chọn mặc định trong tài liệu là đề xuất để review, chưa phải quyết định đã duyệt.
+**Đã chốt:** 2–10 người, một nhóm, chỉ trên máy này, ưu tiên OSS. **Còn cần chốt trước khi code:** (1) backend OSS nào qua PoC với hai API và backup; (2) ai là Owner/Editor/Reader trên từng dataset; (3) nguồn dữ liệu nào có thể ingest lại; (4) MCP stdio per-user có phù hợp các client đang dùng không. Các lựa chọn còn lại là đề xuất để review, chưa phải quyết định đã duyệt.
 
 ## Nguồn đối chiếu
 
 - Cấu hình thực tế: [`compose.yaml`](../compose.yaml), [`.mcp.json`](../.mcp.json), [`.codex/config.toml`](../.codex/config.toml). Image Cognee hiện báo `1.6.7-local`; Neo4j báo `5.26.33 community`.
 - Mã nguồn đúng revision image Cognee: [handler hỗ trợ](https://github.com/topoteretes/cognee/blob/8853378eae5366addb064e758e560a456146ae1a/cognee/infrastructure/databases/dataset_database_handler/supported_dataset_database_handlers.py), [permission types](https://github.com/topoteretes/cognee/blob/8853378eae5366addb064e758e560a456146ae1a/cognee/modules/users/permissions/permission_types.py), [API remember](https://github.com/topoteretes/cognee/blob/8853378eae5366addb064e758e560a456146ae1a/cognee/api/v1/remember/routers/get_remember_router.py), [API recall](https://github.com/topoteretes/cognee/blob/8853378eae5366addb064e758e560a456146ae1a/cognee/api/v1/recall/routers/get_recall_router.py), [MCP client](https://github.com/topoteretes/cognee/blob/8853378eae5366addb064e758e560a456146ae1a/cognee-mcp/src/cognee_client.py), [hướng dẫn permission](https://github.com/topoteretes/cognee/blob/8853378eae5366addb064e758e560a456146ae1a/.agents/skills/cognee-permissions/SKILL.md).
+- Chi tiết ứng viên Community: [Neo4jCommunityDatasetDatabaseHandler](https://github.com/topoteretes/cognee/blob/8853378eae5366addb064e758e560a456146ae1a/cognee/infrastructure/databases/graph/neo4j_driver/Neo4jCommunityDatasetDatabaseHandler.py) và [neo4j_community_containers](https://github.com/topoteretes/cognee/blob/8853378eae5366addb064e758e560a456146ae1a/cognee/infrastructure/databases/graph/neo4j_driver/neo4j_community_containers.py).

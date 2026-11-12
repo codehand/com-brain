@@ -43,3 +43,7 @@ Tên dataset giúp nhận biết. **Dataset ID và ACL mới xác định quyề
 - Mô hình MCP per-user cuối cùng: tiến trình riêng theo user hoặc gateway nhận diện user và chuyển credential an toàn.
 
 Các mục này là cổng quyết định trong [kế hoạch](./shared-access-plan.md), không phải lý do để bật cấu hình hiện tại ngay.
+
+## Ràng buộc được bổ sung ngày 2026-11-12
+
+Giai đoạn đầu phục vụ 2–10 người trong một nhóm, chỉ truy cập trên máy này và ưu tiên mã nguồn mở. Các ràng buộc này không thay đổi quyết định dùng ACL/role của Cognee; chúng chuyển lựa chọn graph backend thành một PoC OSS bắt buộc trước khi triển khai.
