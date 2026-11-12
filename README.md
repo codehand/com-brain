@@ -79,3 +79,27 @@ Codex đọc `.codex/config.toml` khi chạy trong repo đã được trust. C�
 `AGENTS.md`, `CLAUDE.md` và skill dùng chung trong `.agents/skills/cognee-memory/` hướng dẫn hai agent gọi `recall` khi cần quyết định cũ và `remember` khi có thông tin đã xác nhận cần giữ lâu dài. `.claude/skills` trỏ đến cùng skill. Cả hai dùng dataset `m-com-brain` để chia sẻ memory. Skill giúp agent chọn lúc dùng MCP; nó không tự ghi lại mọi lượt hội thoại. [Plugin tự động cho Claude](https://github.com/topoteretes/cognee-integrations/tree/main/integrations/claude-code) và [Codex](https://github.com/topoteretes/cognee-integrations/tree/main/integrations/codex) là tích hợp khác, có hook thu thập phiên và cấu hình runtime riêng.
 
 Không có MCP/plugin Cognee nào được cài vào cấu hình global. File `.claude/settings.local.json` nếu có là cấu hình riêng của máy và không được commit.
+
+## Áp dụng cho project khác trên cùng máy
+
+Chọn một tên dataset riêng cho project đích. Từ thư mục `m-com-brain`, chạy:
+
+```bash
+./scripts/apply-to-project.py /duong/dan/toi/project-khac ten-project-memory
+```
+
+Lệnh này copy skill từ `.agents/skills/cognee-memory` sang project đích, tạo liên kết skill cho Claude, thêm prompt vào `AGENTS.md` và `CLAUDE.md`, rồi cấu hình Cognee MCP trong `.codex/config.toml`, `.mcp.json` và `.claude/settings.json`. Nó giữ các hướng dẫn và MCP server khác đã có, không ghi vào cấu hình global, và chạy lại không thêm prompt trùng. Nếu cấu hình Cognee hiện có khác endpoint này, lệnh dừng để bạn xem và ghép thủ công.
+
+Sau đó mở phiên Codex/Claude **mới** trong project đích. Lần đầu, Codex cần bạn trust thư mục project và Claude cần bạn chấp nhận server MCP khai báo trong `.mcp.json`. Đây là bước xác nhận của từng client cho project mới; script không thay đổi trust của máy.
+
+```bash
+cd /duong/dan/toi/project-khac
+codex
+claude
+codex mcp get cognee
+claude mcp get cognee
+```
+
+Thoát hai phiên đầu sau khi xác nhận rồi chạy các lệnh `mcp get`. Cả hai phải trỏ tới `http://127.0.0.1:18001/mcp`; Claude báo `Connected` sau khi bạn chấp nhận server. Cognee stack trong repo này phải đang chạy trên cùng máy. Dataset `ten-project-memory` được tạo khi ghi lần đầu. Để kiểm tra, yêu cầu Claude hoặc Codex lưu một câu thử vào dataset đó, đọc lại bằng `recall`, rồi mở phiên mới và hỏi lại nội dung vừa lưu.
+
+Concept đã chốt và kế hoạch phân quyền cho dịch vụ dùng chung nằm trong [`memory-bank/`](./memory-bank/README.md). Tài liệu này là đề xuất để review; stack hiện tại chưa bật xác thực hoặc access control.
