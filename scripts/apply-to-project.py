@@ -2,6 +2,7 @@
 """Add project-scoped Cognee MCP, skill, and prompts to another repository."""
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -129,24 +130,31 @@ def write_if_changed(path, content):
     path.write_text(content, encoding="utf-8")
 
 
+def default_dataset(target):
+    slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", target.name).strip("._-")[:40] or "project"
+    suffix = hashlib.sha256(str(target).encode("utf-8")).hexdigest()[:8]
+    return f"{slug}-memory-{suffix}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path, help="Existing target project directory")
-    parser.add_argument("dataset", help="Dataset shared by Claude and Codex in that project")
+    parser.add_argument("dataset", nargs="?", help="Dataset shared by Claude and Codex (default: derived from the project path)")
     args = parser.parse_args()
 
     if not args.project.is_dir():
         parser.error("project must be an existing directory")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", args.dataset):
-        parser.error("dataset must use letters, digits, dots, underscores or hyphens")
     target = args.project.resolve()
     if target == SOURCE_ROOT:
         parser.error("target must be a different project")
+    dataset = args.dataset or default_dataset(target)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", dataset):
+        parser.error("dataset must use letters, digits, dots, underscores or hyphens")
 
     skill_template = read_text(SOURCE_ROOT / ".agents/skills/cognee-memory/SKILL.md")
-    skill_text = skill_template.replace("m-com-brain", args.dataset)
+    skill_text = skill_template.replace("m-com-brain", dataset)
     prompt_template = read_text(SOURCE_ROOT / "scripts/templates/cognee-project-prompt.md")
-    prompt = prompt_template.replace("{{DATASET}}", args.dataset)
+    prompt = prompt_template.replace("{{DATASET}}", dataset)
 
     # Resolve every conflict before writing any file.
     skill_path, claude_link = validate_skill_destination(target, skill_text)
@@ -165,7 +173,7 @@ def main():
     if claude_link is not None:
         claude_link.parent.mkdir(parents=True, exist_ok=True)
         claude_link.symlink_to("../../.agents/skills/cognee-memory", target_is_directory=True)
-    print(f"Cognee project integration ready: {target} (dataset={args.dataset})")
+    print(f"Cognee project integration ready: {target} (dataset={dataset})")
     print("Open new Codex and Claude sessions in the target project to trust it and approve its MCP server.")
 
 

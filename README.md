@@ -82,7 +82,13 @@ Không có MCP/plugin Cognee nào được cài vào cấu hình global. File `.
 
 ## Áp dụng cho project khác trên cùng máy
 
-Chọn một tên dataset riêng cho project đích. Từ thư mục `m-com-brain`, chạy:
+Từ thư mục `m-com-brain`, chạy với đường dẫn project đích:
+
+```bash
+./scripts/apply-to-project.py /duong/dan/toi/project-khac
+```
+
+Script tự tạo tên dataset riêng từ tên và đường dẫn project, rồi in tên đó khi hoàn tất. Nếu muốn chọn tên cố định để dùng lại sau khi chuyển project sang máy/đường dẫn khác, truyền đối số thứ hai:
 
 ```bash
 ./scripts/apply-to-project.py /duong/dan/toi/project-khac ten-project-memory
@@ -100,6 +106,6 @@ codex mcp get cognee
 claude mcp get cognee
 ```
 
-Thoát hai phiên đầu sau khi xác nhận rồi chạy các lệnh `mcp get`. Cả hai phải trỏ tới `http://127.0.0.1:18001/mcp`; Claude báo `Connected` sau khi bạn chấp nhận server. Cognee stack trong repo này phải đang chạy trên cùng máy. Dataset `ten-project-memory` được tạo khi ghi lần đầu. Để kiểm tra, yêu cầu Claude hoặc Codex lưu một câu thử vào dataset đó, đọc lại bằng `recall`, rồi mở phiên mới và hỏi lại nội dung vừa lưu.
+Thoát hai phiên đầu sau khi xác nhận rồi chạy các lệnh `mcp get`. Cả hai phải trỏ tới `http://127.0.0.1:18001/mcp`; Claude báo `Connected` sau khi bạn chấp nhận server. Cognee stack trong repo này phải đang chạy trên cùng máy. Dataset được in bởi script (hoặc tên bạn chọn) được tạo khi ghi lần đầu. Để kiểm tra, yêu cầu Claude hoặc Codex lưu một câu thử vào dataset đó, đọc lại bằng `recall`, rồi mở phiên mới và hỏi lại nội dung vừa lưu.
 
 Concept đã chốt và kế hoạch phân quyền cho dịch vụ dùng chung nằm trong [`memory-bank/`](./memory-bank/README.md). Tài liệu này là đề xuất để review; stack hiện tại chưa bật xác thực hoặc access control.
