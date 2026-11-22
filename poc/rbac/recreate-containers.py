@@ -10,7 +10,9 @@ import base64
 import hashlib
 import json
 import os
+import socket
 import subprocess
+import sys
 from uuid import UUID
 
 import asyncpg
@@ -22,6 +24,10 @@ def docker(*args, check=True):
 
 
 async def main():
+    manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+    assert manifest["format_version"] == 1 and manifest["project"] == "mcom-rbac-poc"
+    expected = {graph["dataset_id"]: graph for graph in manifest["graphs"]}
+    assert len(expected) == len(manifest["graphs"])
     cipher = Fernet(base64.urlsafe_b64encode(hashlib.sha256(os.environ["NEO4J_ENCRYPTION_KEY"].encode()).digest()))
     connection = await asyncpg.connect(
         host=os.environ["DB_HOST"],
@@ -38,6 +44,8 @@ async def main():
     finally:
         await connection.close()
 
+    assert {str(UUID(row["dataset_id"])) for row in rows} == set(expected), "Restored Postgres/manifest dataset mismatch"
+    plans = []
     for row in rows:
         dataset_id = str(UUID(row["dataset_id"]))
         info = row["graph_database_connection_info"]
@@ -49,9 +57,19 @@ async def main():
         assert info["container_name"] == container
         assert info["volume_name"] == volume
         assert row["graph_database_url"] == f"bolt://localhost:{port}"
+        assert expected[dataset_id] == {
+            "dataset_id": dataset_id, "container": container, "volume": volume,
+            "port": port, "image": os.environ["NEO4J_COMMUNITY_IMAGE"],
+        }
         assert docker("volume", "inspect", volume, check=False).returncode == 0, volume
         assert docker("container", "inspect", container, check=False).returncode != 0, container
+        with socket.socket() as probe:
+            probe.settimeout(1)
+            assert probe.connect_ex(("127.0.0.1", port)) != 0, f"Bolt port already occupied: {port}"
         password = cipher.decrypt(info["graph_database_password"].encode()).decode()
+        plans.append((dataset_id, container, volume, port, password))
+
+    for dataset_id, container, volume, port, password in plans:
         docker(
             "create", "--name", container,
             "--label", "ai.cognee.neo4j_community=true",

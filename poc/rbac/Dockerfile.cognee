@@ -3,3 +3,5 @@ FROM docker:27-cli AS docker-cli
 FROM cognee/cognee@sha256:84584eade25cd9526ef4fe8dd550be69fb974fb1083bde9e498da451fad0dfc6
 USER root
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY patch-community-adapter.py /tmp/patch-community-adapter.py
+RUN python /tmp/patch-community-adapter.py

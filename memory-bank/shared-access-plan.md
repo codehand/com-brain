@@ -1,6 +1,6 @@
 # Kế hoạch phân quyền cho Cognee dùng chung
 
-**Trạng thái:** kế hoạch đã bắt đầu. Giai đoạn 0 đã kiểm kê và restore; Giai đoạn 1 đã có [PoC staging](./phase-1-poc.md) và [kế hoạch đóng giai đoạn](./phase-1-closeout-plan.md), nhưng chưa qua cổng `cognify`/recall có nội dung. Chưa áp dụng thay đổi runtime production hoặc di chuyển dữ liệu.
+**Trạng thái 2026-11-20:** Giai đoạn 0 đã kiểm kê và restore. Giai đoạn 1 đã kiểm chứng `cognify`/recall, ACL, failover và [backup/restore](./phase-1-restore.md) trên staging, nhưng [cổng backend](./phase-1-decision.md) không đạt vì lỗi dừng/mở graph, quyền Docker socket và ngưỡng dung lượng host. Cần chọn và thử phương án graph/kiến trúc khác trước Giai đoạn 2. Chưa thay đổi runtime production hoặc di chuyển dữ liệu.
 **Concept:** [shared-access-concept.md](./shared-access-concept.md).
 
 ## Kết quả cần đạt

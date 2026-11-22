@@ -1,12 +1,16 @@
 # Kế hoạch tiếp theo: đóng Giai đoạn 1
 
-**Ngày lập:** 2026-11-13. **Trạng thái:** đề xuất để review; chưa dựng lại staging hoặc đổi production.
+**Ngày lập:** 2026-11-13. **Trạng thái 2026-11-20:** Bước 1–3 đạt trên staging; Bước 4 đã đánh giá nhưng **không đạt ngưỡng vận hành**; [Bước 5 restore đạt](./phase-1-restore.md) và đã kiểm chứng lại Bước 1–3; [Bước 6 quyết định không chuyển backend PoC này sang production](./phase-1-decision.md). Chưa đổi production.
 
 ## Mục tiêu và giới hạn
 
 Chứng minh `neo4j_community` đáp ứng truy vấn memory có nội dung, phân quyền và khôi phục dữ liệu với **hai API** trước khi chọn backend cho dịch vụ chung. Dùng 2–10 người trong một nhóm, chỉ trên máy này và ưu tiên OSS như đã chốt. Chỉ dùng dữ liệu giả trong Docker daemon tách biệt; không cài MCP/plugin global cho Codex/Claude, không dùng credential production và không đổi stack production.
 
-[PoC trước](./phase-1-poc.md) đã xác nhận ACL trên API, cô lập graph bằng node chèn trực tiếp và cold restore sau khi tái tạo container. Còn thiếu `cognify`/recall với graph và vector do pipeline tạo, thử thu hồi quyền, failover, đo tài nguyên và một runbook restore có kiểm tra port/container metadata. Tài nguyên hiện thấy: Docker daemon được cấp khoảng **20 GiB RAM, 7 CPU**; filesystem host còn khoảng **75 GiB**. Mỗi dataset Neo4j trong PoC dùng khoảng **516 MiB chưa nén** ngay cả khi gần như rỗng.
+[PoC trước](./phase-1-poc.md) đã xác nhận ACL trên API, cô lập graph bằng node chèn trực tiếp và cold restore sau khi tái tạo container. Lượt bổ sung đã xác nhận `cognify`/recall có nội dung và ACL trên memory do pipeline tạo. Lỗi 409 khi nhiều dataset khớp với việc graph-engine cache mặc định chỉ có 6 slot và dừng container khi evict; cấu hình staging với cache 12 đã qua bài ACL ở 10 dataset. Còn thiếu kiểm tra churn/giới hạn tài nguyên, thu hồi quyền, failover và runbook restore có kiểm tra port/container metadata. Tài nguyên hiện thấy: Docker daemon được cấp khoảng **20 GiB RAM, 7 CPU**; filesystem host còn khoảng **75 GiB**. Mỗi dataset Neo4j trong PoC dùng khoảng **516 MiB chưa nén** ngay cả khi gần như rỗng.
+
+**Cập nhật 2026-11-19:** Bước 1 chạy lại đạt: `remember → cognify → recall(CHUNKS)` với Ollama local và hai API. Bước 2 chạy trên staging sạch với 10 dataset, `DATABASE_MAX_LRU_CACHE_SIZE=12` và `NEO4J_COMMUNITY_MAX_CONTAINERS=10`; toàn bộ ca Owner/Reader/Editor/Outsider qua cả hai API. Bước 3 với image gốc phát hiện API 1 dừng làm graph container ngừng theo, API 2 recall trả 409. Bản vá PoC giữ container khi một API đóng graph engine; chạy lại Bước 3 đạt, rồi kiểm chứng hồi quy Bước 1–2 đạt ở 10 dataset. Cần đo churn/tài nguyên và đánh giá chi phí duy trì bản vá ở Bước 4 và cổng Bước 6. Xem [kết quả bổ sung](./phase-1-poc.md).
+
+**Bước 4:** [bảng số đo và thử nghiệm dừng/mở](./phase-1-capacity.md) tại 2/4/10 dataset đã hoàn tất. Chế độ giới hạn 4 tái hiện 409 và graph container lỗi; first request sau khi dừng graph bên ngoài handler có thể trả 500. Host chỉ còn khoảng 15,8% disk, thấp hơn ngưỡng 20%. Bước 1–3 đã chạy lại và đạt trên staging sạch sau Bước 4. Bước 5–6 sau đó đã hoàn tất như trạng thái ở đầu tài liệu; kết quả vận hành không được chấp nhận cho production.
 
 ## Thứ tự thực hiện
 

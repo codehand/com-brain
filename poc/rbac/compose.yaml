@@ -25,15 +25,19 @@ x-cognee-env: &cognee-env
   GRAPH_DATASET_DATABASE_HANDLER: neo4j_community
   NEO4J_ENCRYPTION_KEY: ${NEO4J_ENCRYPTION_KEY:?Run ./init.sh first}
   NEO4J_COMMUNITY_IMAGE: mcom-rbac-poc-neo4j-apoc:local
-  NEO4J_COMMUNITY_MAX_CONTAINERS: "4"
+  NEO4J_COMMUNITY_MAX_CONTAINERS: ${NEO4J_COMMUNITY_MAX_CONTAINERS:-10}
+  NEO4J_COMMUNITY_STOP_ON_CLOSE: "false" # PoC patch: API shutdown must not stop shared graph containers.
+  DATABASE_MAX_LRU_CACHE_SIZE: ${DATABASE_MAX_LRU_CACHE_SIZE:-12}
   DATA_ROOT_DIRECTORY: /cognee-storage/data
   SYSTEM_ROOT_DIRECTORY: /cognee-storage/system
   HF_HOME: /cognee-storage/cache/huggingface
   EMBEDDING_PROVIDER: fastembed
   EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
   EMBEDDING_DIMENSIONS: "384"
-  LLM_PROVIDER: openai
-  LLM_MODEL: openai/gpt-5.6-luna
+  LLM_PROVIDER: ollama
+  LLM_MODEL: llama3.2:3b
+  LLM_ENDPOINT: http://127.0.0.1:11434
+  LLM_API_KEY: ollama-local-poc
   DEFAULT_USER_EMAIL: owner@example.com
   DEFAULT_USER_PASSWORD: ${DEFAULT_USER_PASSWORD:?Run ./init.sh first}
   FASTAPI_USERS_JWT_SECRET: ${FASTAPI_USERS_JWT_SECRET:?Run ./init.sh first}
@@ -56,6 +60,22 @@ x-cognee-base: &cognee-base
     start_period: 90s
 
 services:
+  ollama:
+    image: ollama/ollama@sha256:910d0d8107b538fb0894e63163eb195de0cc7aefcbc666dc62d3b18f71124592
+    network_mode: host
+    environment:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 8s
+      retries: 20
+      start_period: 20s
+
   postgres:
     image: pgvector/pgvector@sha256:7d0a41464797aeb9862dfdc0bbf1526b82cfd324cdd8036df19e3545f4a9ccb8
     network_mode: host
@@ -105,6 +125,8 @@ services:
         condition: service_healthy
       neo4j:
         condition: service_healthy
+      ollama:
+        condition: service_healthy
 
   cognee-2:
     <<: *cognee-base
@@ -129,3 +151,5 @@ volumes:
     name: mcom-rbac-poc-neo4j-base
   cognee_storage:
     name: mcom-rbac-poc-storage
+  ollama_models:
+    name: mcom-rbac-poc-ollama-models
