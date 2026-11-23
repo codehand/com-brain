@@ -30,3 +30,5 @@ Verifier ACL chạy lại sau cả ba ca có audit và đạt trên hai API, g�
 ## Quyết định
 
 Giữ cổng bàn giao graph ở trạng thái chưa đạt. Bước tiếp theo là thử nghiệm cơ chế phát hiện và thu hồi phiên graph bị bỏ lại với chốt giữ lâu hơn và với kết nối bị gián đoạn mà tiến trình API còn sống. Cần đo thời gian giải phóng phiên cũ, kiểm tra cả lúc graph/vector đã bắt đầu ghi và thử replay trong các lần trạng thái xử lý báo lỗi. Bài hiện tại đặt lỗi ngay trước thao tác graph đầu tiên đang chờ chốt và lấy mẫu theo chu kỳ. Kết quả chỉ xác nhận các lần chạy đó và các bảng có audit.
+
+Lượt sau khi graph hoặc vector đã commit cho thấy rollback vẫn có thể ghi sau khi API 2 lấy khóa. [Kết quả kiểm chứng sau commit một phần](./phase-1-pggraph-partial-write-faults.md)

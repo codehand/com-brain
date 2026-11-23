@@ -1,0 +1,10 @@
+# Label PostgreSQL sessions only in the disposable partial-write experiment.
+x-fault-probe: &fault-probe
+  volumes:
+    - /poc/hardening/coordinator-fault-probe:/coordinator-fault-probe:ro
+  environment:
+    PYTHONPATH: /coordinator-fault-probe:/app
+
+services:
+  cognee-1: *fault-probe
+  cognee-2: *fault-probe

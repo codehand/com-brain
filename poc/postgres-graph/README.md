@@ -353,3 +353,34 @@ mutations. The runner checks the data item, graph chunk and vector chunk IDs
 before replaying the reconciled API 1 write through API 2. It exits nonzero
 when a check fails. Inspect the JSONL for the individual checks.
 [Results](../../memory-bank/phase-1-pggraph-cognify-faults.md)
+
+## Check handoff after a partial write commits
+
+Use a fresh disposable daemon with the coordinated image, PostgreSQL and
+Ollama from the steps above. Before starting the APIs, enable PostgreSQL
+commit timestamps and use the overlay that labels each API's database sessions.
+
+```sh
+docker exec mcom-pggraph-poc-dind docker exec mcom-pggraph-poc-postgres-1 \
+  psql -X -v ON_ERROR_STOP=1 -U cognee -d cognee -c "ALTER SYSTEM SET track_commit_timestamp = 'on'"
+docker exec mcom-pggraph-poc-dind docker restart mcom-pggraph-poc-postgres-1
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.cognify-coordination.yaml \
+  -f hardening/compose.coordinator-fault.yaml up -d --no-build --wait
+docker exec mcom-pggraph-poc-dind docker cp /smoke/llm-acl-smoke.py mcom-pggraph-poc-cognee-2-1:/tmp/llm-acl-smoke.py
+docker exec mcom-pggraph-poc-dind docker exec -e RBAC_RESTORE_FIXTURE_ONLY=1 \
+  -e RBAC_RESTORE_FIXTURE_OUT=/tmp/rbac-restore-fixture.json \
+  mcom-pggraph-poc-cognee-2-1 python /tmp/llm-acl-smoke.py
+work=$(mktemp -d)
+python3 poc/postgres-graph/hardening/run-coordinator-partial-faults.py >"$work/partial-handoff.jsonl"
+```
+
+The runner tests both fault modes at two boundaries. It pauses API 1 before
+vector writes after a graph node commits, or before writing graph edges after a
+vector chunk commits. It confirms the visible rows and the queued API 2 session
+before injecting the fault. Audit records identify the replica, transaction
+and PostgreSQL commit timestamp. The output includes results before replay
+and the original pipeline run statuses. Use `--cut after-graph` or
+`--cut after-vector` and `--case lock-session` or `--case api-kill` to run
+a subset. A missed check returns a nonzero exit even when the data recovers.
+[Results](../../memory-bank/phase-1-pggraph-partial-write-faults.md)

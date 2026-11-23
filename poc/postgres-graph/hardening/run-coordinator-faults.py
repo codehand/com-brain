@@ -17,6 +17,8 @@ API1 = "mcom-pggraph-poc-cognee-1-1"
 API2 = "mcom-pggraph-poc-cognee-2-1"
 COMPLETED = "DATASET_PROCESSING_COMPLETED"
 CASES = ("lock-session", "api-kill")
+PARTIAL_GATE_KEY = "179878312, 86131"
+LEADER_APP = "mcom-fault-api-1"
 
 
 def inner(*args):
@@ -40,13 +42,17 @@ def db_json(query, database="cognee"):
 
 
 @contextmanager
-def mutation_audit(dataset, tag):
+def mutation_audit(dataset, tag, cut=None):
     namespace = "mcom_fault_" + tag.lower()
     graph = "ds_" + dataset.hex
     layouts = (
         ("cognee", (f"{graph}.graph_node", f"{graph}.graph_edge")),
         (dataset, ('public."DocumentChunk_text"', 'public."TextDocument_name"', 'public."EdgeType_relationship_name"')),
     )
+    gated = {
+        "after-graph": ('public."DocumentChunk_text"', 'public."TextDocument_name"'),
+        "after-vector": (f"{graph}.graph_edge",),
+    }.get(cut, ())
     installed = []
     try:
         for database, tables in layouts:
@@ -55,27 +61,49 @@ def mutation_audit(dataset, tag):
                 f"FOR EACH ROW EXECUTE FUNCTION {namespace}.record_mutation();"
                 for table in tables
             )
+            gate_triggers = "\n".join(
+                f"CREATE TRIGGER {namespace}_gate BEFORE INSERT ON {table} "
+                f"FOR EACH STATEMENT EXECUTE FUNCTION {namespace}.pause_api1();"
+                for table in tables if table in gated
+            )
+            gate_function = f"""
+                CREATE FUNCTION {namespace}.pause_api1() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF current_setting('application_name') = '{LEADER_APP}' THEN
+                        PERFORM pg_advisory_xact_lock({PARTIAL_GATE_KEY});
+                    END IF;
+                    RETURN NULL;
+                END
+                $$;
+                """ if gate_triggers else ""
             sql(f"""
                 CREATE SCHEMA {namespace};
                 CREATE TABLE {namespace}.mutations (
-                    at timestamptz, pid integer, transaction_id xid8, relation text, operation text
+                    at timestamptz, pid integer, transaction_id xid8, relation text, operation text, app text
                 );
                 CREATE FUNCTION {namespace}.record_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN
                     INSERT INTO {namespace}.mutations
-                    VALUES (clock_timestamp(), pg_backend_pid(), pg_current_xact_id(), TG_TABLE_NAME, TG_OP);
+                    VALUES (clock_timestamp(), pg_backend_pid(), pg_current_xact_id(), TG_TABLE_NAME, TG_OP,
+                            current_setting('application_name'));
                     RETURN NULL;
                 END
                 $$;
                 {triggers}
+                {gate_function}
+                {gate_triggers}
                 """, database)
             installed.append(database)
 
-        def read(since):
+        def read(since, handoff=None):
+            commit_time = (", min(pg_xact_commit_timestamp(xmin)) AS committed_at, "
+                           "extract(epoch FROM min(pg_xact_commit_timestamp(xmin))) AS commit_epoch" if cut else "")
+            after_handoff = (f", min(pg_xact_commit_timestamp(xmin)) >= '{handoff}'::timestamptz AS after_handoff"
+                             if handoff else "")
             return {str(database): db_json(
                 f"SELECT pid, transaction_id, relation, operation, count(*) AS rows, min(at) AS first_at, "
-                f"max(at) AS last_at FROM {namespace}.mutations WHERE at >= '{since}' "
-                "GROUP BY pid, transaction_id, relation, operation ORDER BY first_at", database
+                f"max(at) AS last_at, app{commit_time}{after_handoff} FROM {namespace}.mutations WHERE at >= '{since}' "
+                "GROUP BY pid, transaction_id, relation, operation, app ORDER BY first_at", database
             ) for database in installed}
 
         yield read
@@ -102,11 +130,15 @@ def until(probe, description, timeout):
     raise AssertionError(f"Timed out waiting for {description}")
 
 
-@contextmanager
 def graph_gate(schema):
-    command = ("exec", "-e", "PGAPPNAME=mcom-fault-graph-gate", *psql("cognee")[1:])
+    return hold_gate("cognee", f"hashtext('{schema}'), 5522063")
+
+
+@contextmanager
+def hold_gate(database, key_sql):
+    command = ("exec", "-e", "PGAPPNAME=mcom-fault-graph-gate", *psql(database)[1:])
     holder = subprocess.Popen(inner(*command, "-c", "SET statement_timeout=0", "-c",
-                                   f"BEGIN; SELECT pg_advisory_xact_lock(hashtext('{schema}'), 5522063); "
+                                   f"BEGIN; SELECT pg_advisory_xact_lock({key_sql}); "
                                    "SELECT pg_sleep(140); COMMIT;"),
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pid = None
@@ -146,13 +178,18 @@ def snapshot(dataset, markers, payloads):
 def capture(dataset, graph_gate_pid):
     key = int.from_bytes(sha256(b"mcom-pggraph-cognify-v1\0" + dataset.bytes).digest()[:8], "big")
     return json.loads(sql(f"""
+        WITH coordinator AS (
+            SELECT l.pid, l.granted, a.state, a.state_change
+            FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+            WHERE l.locktype='advisory' AND l.objsubid=1
+            AND l.classid={key >> 32} AND l.objid={key & 0xffffffff}
+            AND a.application_name='mcom-poc-cognify-lock'
+        )
         SELECT json_build_object(
             'at', clock_timestamp(),
-            'coord', coalesce((SELECT json_object_agg(l.pid, l.granted)
-                FROM pg_locks l JOIN pg_stat_activity a USING (pid)
-                WHERE l.locktype='advisory' AND l.objsubid=1
-                AND l.classid={key >> 32} AND l.objid={key & 0xffffffff}
-                AND a.application_name='mcom-poc-cognify-lock'), '{{}}'::json),
+            'coord', coalesce((SELECT json_object_agg(pid, granted) FROM coordinator), '{{}}'::json),
+            'coord_acquired_at', coalesce((SELECT json_object_agg(pid, state_change) FROM coordinator
+                WHERE granted AND state='idle'), '{{}}'::json),
             'graph', coalesce((SELECT json_agg(pid ORDER BY pid) FROM pg_stat_activity
                 WHERE wait_event='advisory' AND {graph_gate_pid}=ANY(pg_blocking_pids(pid))), '[]'::json))
         """))
@@ -160,7 +197,7 @@ def capture(dataset, graph_gate_pid):
 
 def take_sample(dataset, gate, samples):
     state = capture(dataset, gate)
-    if not samples or any(state[name] != samples[-1][name] for name in ("coord", "graph")):
+    if not samples or any(state[name] != samples[-1][name] for name in ("coord", "coord_acquired_at", "graph")):
         samples.append(state)
     return state
 
@@ -181,6 +218,27 @@ def finish(process):
 
 def emit(name, value):
     print(json.dumps({name: value}, sort_keys=True), flush=True)
+
+
+def verify_data(before, settled, api):
+    return {
+        "both_data_ids_exact": len(set(settled["data_ids"]) - set(before["data_ids"])) == 2
+        and set(before["data_ids"]) <= set(settled["data_ids"])
+        and all(len(item["data"]) == 1 for item in settled["markers"].values()),
+        "both_graph_chunks_match_data_and_vector": all(
+            len(item["graph"]) == 1 and [item["graph"][0]["document"]] == item["data"]
+            and [item["graph"][0]["id"]] == item["vector"]
+            and any(item["graph"][0]["id"] in edge[:2] for edge in settled["edge_ids"])
+            for item in settled["markers"].values()
+        ),
+        "api_reads_and_denials": all(result["data_http"] == result["status_http"] == 200
+                                     and result["items"] == settled["data_ids"]
+                                     and result["pipeline"] == COMPLETED
+                                     and all(entry["http"] == 200 and entry["found"]
+                                             for recall in result["recall"].values() for entry in recall.values())
+                                     and set(result["outsider"].values()) == {403}
+                                     for result in api),
+    }
 
 
 def inject(case, dataset, schema, payloads):
@@ -283,22 +341,7 @@ def run_case(case, dataset):
         and all(row["pid"] != old_graph_pid for row in committed["cognee"]),
         "no_remaining_coordinator_sessions": sessions == 0,
         "no_remaining_old_graph_wait": old_graph_waits == 0,
-        "both_data_ids_exact": len(set(settled["data_ids"]) - set(before["data_ids"])) == 2
-        and set(before["data_ids"]) <= set(settled["data_ids"])
-        and all(len(item["data"]) == 1 for item in settled["markers"].values()),
-        "both_graph_chunks_match_data_and_vector": all(
-            len(item["graph"]) == 1 and [item["graph"][0]["document"]] == item["data"]
-            and [item["graph"][0]["id"]] == item["vector"]
-            and any(item["graph"][0]["id"] in edge[:2] for edge in settled["edge_ids"])
-            for item in settled["markers"].values()
-        ),
-        "api_reads_and_denials": all(result["data_http"] == result["status_http"] == 200
-                                     and result["items"] == settled["data_ids"]
-                                     and result["pipeline"] == COMPLETED
-                                     and all(entry["http"] == 200 and entry["found"]
-                                             for recall in result["recall"].values() for entry in recall.values())
-                                     and set(result["outsider"].values()) == {403}
-                                     for result in api),
+        **verify_data(before, settled, api),
     }
     emit("checks", checks)
     # A settled replay is only meaningful once the interrupted write has been reconciled.
@@ -314,15 +357,19 @@ def run_case(case, dataset):
     return all(checks.values()) and replay_ok
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=CASES, help="run just one of the two faults")
-    args = parser.parse_args()
+def setup_client():
     assert run("inspect", "--format", "{{.Config.Image}}", API1) == "mcom-pggraph-cognify-coordination:1.6.7-local"
     assert run("inspect", "--format", "{{.Config.Image}}", API2) == "mcom-pggraph-cognify-coordination:1.6.7-local"
     run("cp", "/smoke/llm-acl-smoke.py", f"{API2}:/tmp/llm-acl-smoke.py")
     run("cp", "/poc/hardening/coordinator-fault-client.py", f"{API2}:/tmp/coordinator-fault-client.py")
-    dataset = UUID(client("dataset"))
+    return UUID(client("dataset"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", choices=CASES, help="run just one of the two faults")
+    args = parser.parse_args()
+    dataset = setup_client()
     emit("postgres", {"client_connection_check_interval": sql("SHOW client_connection_check_interval")})
     results = [run_case(case, dataset) for case in ((args.case,) if args.case else CASES)]
     return 0 if all(results) else 1
