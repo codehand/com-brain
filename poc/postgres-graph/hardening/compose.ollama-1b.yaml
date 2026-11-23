@@ -1,0 +1,11 @@
+# Measure the smaller pinned Ollama model on the disposable load stack.
+services:
+  ollama:
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+  cognee-1:
+    environment:
+      LLM_MODEL: llama3.2:1b
+  cognee-2:
+    environment:
+      LLM_MODEL: llama3.2:1b

@@ -5,10 +5,13 @@ ARG PGGRAPH_REMEMBER_PROFILE=0
 ARG PGGRAPH_COGNIFY_COORDINATION=0
 ARG PGGRAPH_ROLLBACK_FENCING=0
 ARG PGGRAPH_SIGKILL_RECOVERY=0
+ARG PGGRAPH_CPW_RESPONSES=0
 COPY hardening/patch.py /tmp/pggraph-patch.py
 COPY hardening/remember-profile.py /tmp/pggraph-remember-profile.py
 COPY hardening/cognify-coordination.py /tmp/pggraph-cognify-coordination.py
 COPY hardening/remember-verification.py /tmp/pggraph-remember-verification.py
+COPY hardening/cpw-responses.py /tmp/pggraph-cpw-responses.py
 RUN python /tmp/pggraph-patch.py && rm /tmp/pggraph-patch.py /tmp/pggraph-remember-profile.py \
-    /tmp/pggraph-cognify-coordination.py /tmp/pggraph-remember-verification.py
+    /tmp/pggraph-cognify-coordination.py /tmp/pggraph-remember-verification.py \
+    /tmp/pggraph-cpw-responses.py
 USER cognee

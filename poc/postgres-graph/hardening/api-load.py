@@ -71,7 +71,7 @@ def checked_read(base, token, dataset, marker, search_type):
     return status, items
 
 
-def timed(records, i, kind, expected, request, marker=None):
+def timed(records, i, kind, expected, request, marker=None, *, layout=None):
     started = time.time()
     status = None
     value = None
@@ -83,7 +83,8 @@ def timed(records, i, kind, expected, request, marker=None):
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
     records.append({"user": i, "operation": kind, "start": started, "end": time.time(),
-                    "status": status, "expected_status": expected, "error": error, "marker": marker})
+                    "status": status, "expected_status": expected, "error": error, "marker": marker,
+                    **({"layout": layout} if layout is not None else {})})
     return value if error is None else None
 
 
@@ -119,7 +120,7 @@ def phase(args):
                             assert body.get("items")
                         return status, body
 
-                    receipt = timed(records, i, "remember", 200, write, marker)
+                    receipt = timed(records, i, "remember", 200, write, marker, layout=layout)
                     if receipt:
                         write_info = {"layout": layout, "marker": marker}
                         if args.verify_write_readiness:

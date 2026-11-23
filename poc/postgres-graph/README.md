@@ -322,6 +322,9 @@ python3 poc/postgres-graph/hardening/report-remember-profile.py "$work" --requir
 
 The reporter checks that each successful write has coordinator timings and
 that local cognify lock intervals on the two replicas never overlap.
+It also supports the 10-user split and sustained phases, checking overlap
+within each dataset. Run it before recreating the API containers, where the
+server timing events are stored. [Reporter verification](../../memory-bank/phase-1-pggraph-profile-reporter.md)
 Add `--verify-write-readiness` to the load command on fresh staging to confirm
 each write immediately through graph recall on the other API. Each write in
 the phase JSON then records an observed time from submission to confirmation.
@@ -421,6 +424,25 @@ the same image, restart the APIs with `compose.api-load.yaml` in place of
 `compose.coordinator-fault.yaml`, seed the ACL fixture in API 1 and run the
 commands in [API load test](#api-load-test) with `--users 10`. The load overlay
 recreates the API containers, so create a fresh fixture. [Results](../../memory-bank/phase-1-pggraph-sigkill-recovery-fix.md)
+
+### Test the coding proxy Responses route
+
+For isolated staging load and recovery checks, add
+`hardening/compose.cpw-responses.yaml` last in the Compose command above (and
+add `hardening/compose.api-load.yaml` for load measurements). Build `cognee-1`
+with the same overlay list before recreating both APIs. Set `CPW_KEY_HUMAN` in
+the ignored `poc/postgres-graph/.env` with mode `0600`; never put the key in a
+Compose file or report. The overlay selects `gpt-5.6-sol` through the OpenAI
+Responses route at `http://host.docker.internal:18080/openai`. The local
+`cpw-host-bridge` must forward port 18080 to `coding-proxy:8080`. The Langfuse
+project and provider names are Langfuse configuration; Cognee uses the model,
+endpoint and client key directly. This overlay removes the API's Ollama startup
+dependency and puts the Ollama service behind its optional `ollama` profile;
+the FastEmbed embedding model remains local to Cognee.
+
+Keep the SIGKILL recovery, rollback fencing and coordination overlays enabled
+while comparing it with the Ollama measurements. Run the ACL/graph smoke, the
+10-user sustained phase and fault probes before updating the production gate.
 
 ## Check whether a delayed rollback removes recovered data
 

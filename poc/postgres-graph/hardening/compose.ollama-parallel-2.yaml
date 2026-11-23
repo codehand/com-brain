@@ -1,0 +1,5 @@
+# Compare two concurrent Ollama requests with the one-request staging baseline.
+services:
+  ollama:
+    environment:
+      OLLAMA_NUM_PARALLEL: "2"

@@ -60,6 +60,7 @@ def row_for(request, events, *, require_coordination=False):
             assert len(intervals(events, "phase", "coalesce")) == 1, request["marker"]
     held = intervals(events, "dataset_lock_hold", "cognify")
     ollama = intervals(events, "ollama")
+    proxy = intervals(events, "proxy")
     return {
         "marker": request["marker"], "api": api, "status": request["status"],
         "error": request["error"], "instrumented": bool(events),
@@ -76,11 +77,13 @@ def row_for(request, events, *, require_coordination=False):
         "coordinator_hold_s": seconds(intervals(events, "coordinator_hold", "cognify")),
         "ollama_s": seconds(ollama), "ollama_in_cognify_hold_s": seconds(overlap(ollama, held)),
         "ollama_calls": len(ollama),
+        "proxy_s": seconds(proxy), "proxy_in_cognify_hold_s": seconds(overlap(proxy, held)),
+        "proxy_calls": len(proxy),
     }
 
 
-def provider_stats(events):
-    calls = [event for event in events if event["kind"] == "ollama"]
+def provider_stats(events, kind):
+    calls = [event for event in events if event["kind"] == kind]
     native = [event["model"] for event in calls if event["model"]]
     timings = [row for row in native if {"total_duration", "prompt_eval_duration", "eval_duration"} <= row.keys()]
 
@@ -98,6 +101,25 @@ def provider_stats(events):
     }
 
 
+def write_layouts(load, requests):
+    """Resolve each write's dataset layout from new request records or old receipts."""
+    receipts = {}
+    for write in load["writes"]:
+        marker = write["marker"]
+        assert marker not in receipts, f"Duplicate write receipt: {marker}"
+        receipts[marker] = write["layout"]
+    layouts = {}
+    for request in requests:
+        marker = request["marker"]
+        assert marker and marker not in layouts, f"Missing or duplicate write marker: {marker}"
+        layout = request.get("layout") or receipts.get(marker)
+        assert layout, f"Missing dataset layout for write {marker}"
+        assert marker not in receipts or receipts[marker] == layout, f"Write layout differs from receipt: {marker}"
+        layouts[marker] = layout
+    assert set(receipts) <= set(layouts), "Write receipt has no remember request"
+    return layouts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
@@ -109,20 +131,31 @@ def main():
     for name in json.loads((args.work / "summary.json").read_text()):
         load = json.loads((args.work / f"{name}.json").read_text())
         requests = [row for row in load["requests"] if row["operation"] == "remember"]
-        assert len(requests) == 3, name
+        assert requests, f"No remember requests in {name}"
+        layouts = write_layouts(load, requests)
         rows = [row_for(row, grouped[row["marker"]], require_coordination=args.require_coordination)
                 for row in requests]
         events = [event for row in requests for event in grouped[row["marker"]]]
         used.extend(events)
-        held = {api: intervals([event for event in events if event["api"] == api],
-                               "dataset_lock_hold", "cognify") for api in (1, 2)}
-        concurrent = overlap(held[1], held[2])
-        if args.require_coordination:
-            assert not concurrent, f"Two APIs held cognify locks in {name}"
-        waves[name] = {"writes": rows, "across_api_cognify_lock_overlap_s": seconds(concurrent)}
-    provider = provider_stats(used)
-    assert provider["calls"] > 0, "No correlated Ollama timings were recorded"
-    print(json.dumps({"waves": waves, "ollama": provider}, indent=2))
+        concurrent_by_layout = {}
+        for layout in sorted(set(layouts.values())):
+            layout_events = [event for row in requests if layouts[row["marker"]] == layout
+                             for event in grouped[row["marker"]]]
+            held = {api: intervals([event for event in layout_events if event["api"] == api],
+                                   "dataset_lock_hold", "cognify") for api in (1, 2)}
+            concurrent = overlap(held[1], held[2])
+            if args.require_coordination:
+                assert not concurrent, f"Two APIs held cognify locks in {name}, {layout}"
+            concurrent_by_layout[layout] = seconds(concurrent)
+        for row in rows:
+            row["layout"] = layouts[row["marker"]]
+        waves[name] = {"writes": rows,
+                       "across_api_cognify_lock_overlap_s_by_layout": concurrent_by_layout,
+                       "across_api_cognify_lock_overlap_s": round(sum(concurrent_by_layout.values()), 4)}
+    ollama = provider_stats(used, "ollama")
+    proxy = provider_stats(used, "proxy")
+    assert ollama["calls"] + proxy["calls"] > 0, "No correlated LLM timings were recorded"
+    print(json.dumps({"waves": waves, "ollama": ollama, "proxy": proxy}, indent=2))
 
 
 if __name__ == "__main__":

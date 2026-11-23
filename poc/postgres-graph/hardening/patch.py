@@ -11,12 +11,15 @@ profiling = os.environ.get("PGGRAPH_REMEMBER_PROFILE") == "1"
 coordinated = os.environ.get("PGGRAPH_COGNIFY_COORDINATION") == "1"
 fenced = os.environ.get("PGGRAPH_ROLLBACK_FENCING") == "1"
 sigkill_recovery = os.environ.get("PGGRAPH_SIGKILL_RECOVERY") == "1"
+cpw_responses = os.environ.get("PGGRAPH_CPW_RESPONSES") == "1"
 if coordinated and not profiling:
     raise RuntimeError("Build with the timing probes when testing cognify coordination")
 if fenced and not coordinated:
     raise RuntimeError("Build with coordination when testing rollback fencing")
 if sigkill_recovery and not fenced:
     raise RuntimeError("Build with rollback fencing when testing SIGKILL recovery")
+if cpw_responses and not sigkill_recovery:
+    raise RuntimeError("Build with SIGKILL recovery when testing coding proxy Responses")
 
 
 def patch(relative, expected_sha256, changes):
@@ -332,4 +335,27 @@ if sigkill_recovery:
                 "                with claim_run_ownership(pipeline_run) as ownership:",
             ),
         ],
+    )
+
+if cpw_responses:
+    copyfile("/tmp/pggraph-cpw-responses.py", ROOT / "_cpw_responses.py")
+    patch(
+        "infrastructure/llm/structured_output_framework/litellm_instructor/llm/get_llm_client.py",
+        "0d2b334c43e1d57fb7a49c53ae92ea77ddb64320671830f8b42ee0a1c03b0ceb",
+        [(
+            "    elif provider == LLMProvider.OPENAI:\n"
+            "        from cognee.infrastructure.llm.structured_output_framework.litellm_instructor.llm.openai.adapter import (\n"
+            "            OpenAIAdapter,\n"
+            "        )\n",
+            "    elif provider == LLMProvider.OPENAI:\n"
+            "        if os.getenv(\"PGGRAPH_CPW_RESPONSES\") == \"1\":\n"
+            "            from cognee._cpw_responses import CPWResponsesAdapter as OpenAIAdapter\n"
+            "        else:\n"
+            "            from cognee.infrastructure.llm.structured_output_framework.litellm_instructor.llm.openai.adapter import (\n"
+            "                OpenAIAdapter,\n"
+            "            )\n",
+        ), (
+            "import importlib.util\n",
+            "import importlib.util\nimport os\n",
+        )],
     )

@@ -17,6 +17,7 @@ PHASE = ContextVar("pggraph_remember_phase", default=None)
 MODEL_METRICS = ("total_duration", "load_duration", "prompt_eval_duration", "eval_duration",
                  "prompt_eval_count", "eval_count")
 MODEL_PATHS = {"/api/generate", "/api/chat", "/v1/chat/completions"}
+PROXY_PATH = "/openai/responses"
 
 
 def emit(marker, phase, kind, start, end, **details):
@@ -109,17 +110,20 @@ original_send = httpx.AsyncClient.send
 async def timed_send(client, request, *args, **kwargs):
     marker, phase = OPERATION.get(), PHASE.get()
     url = request.url
-    if marker is None or url.host not in ("127.0.0.1", "localhost") or url.port != 11434 or url.path not in MODEL_PATHS:
+    ollama = url.host in ("127.0.0.1", "localhost") and url.port == 11434 and url.path in MODEL_PATHS
+    proxy = url.host == "host.docker.internal" and url.port == 18080 and url.path == PROXY_PATH
+    if marker is None or not (ollama or proxy):
         return await original_send(client, request, *args, **kwargs)
+    kind = "ollama" if ollama else "proxy"
     start = monotonic_ns()
     try:
         response = await original_send(client, request, *args, **kwargs)
     except BaseException:
-        emit(marker, phase, "ollama", start, monotonic_ns(), path=url.path, status=None, model={})
+        emit(marker, phase, kind, start, monotonic_ns(), path=url.path, status=None, model={})
         raise
 
     def finish(metrics):
-        emit(marker, phase, "ollama", start, monotonic_ns(), path=url.path,
+        emit(marker, phase, kind, start, monotonic_ns(), path=url.path,
              status=response.status_code, model=metrics)
 
     if response.is_stream_consumed:

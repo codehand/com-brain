@@ -19,5 +19,7 @@
 - [PostgreSQL graph: kiểm chứng rollback fencing](./phase-1-pggraph-rollback-fencing.md): lỗi tìm thấy khi build/smoke, kết quả sau sửa, receipt 409 và cổng SIGKILL còn mở.
 - [PostgreSQL graph: kiểm chứng phục hồi sau SIGKILL](./phase-1-pggraph-sigkill-verification.md): hai điểm lỗi trên image fenced, đối chứng PostgreSQL `1s`, dữ liệu phục hồi và run cũ còn `STARTED`.
 - [PostgreSQL graph: sửa phục hồi sau SIGKILL](./phase-1-pggraph-sigkill-recovery-fix.md): recovery giữ khóa dataset, đóng run cũ và kiểm chứng fault cùng tải trên image mới.
+- [PostgreSQL graph: sửa reporter timing tải](./phase-1-pggraph-profile-reporter.md): hỗ trợ pha duy trì nhiều write và kiểm tra khóa theo từng dataset.
+- [PostgreSQL graph: thử coding proxy Responses](./phase-1-pggraph-cpw-responses.md): ba lượt tải 10 người, fault trên image proxy và production gate.
 
 Các tài liệu này ghi quyết định, kế hoạch và kết quả kiểm kê. Chưa có thay đổi nào cho cấu hình xác thực hoặc phân quyền của stack đang chạy.
