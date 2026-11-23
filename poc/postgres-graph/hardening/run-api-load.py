@@ -109,17 +109,26 @@ def main():
     parser.add_argument("work", type=Path, help="private scratch directory for measurements")
     parser.add_argument("--users", type=int, nargs="+", choices=(2, 5, 10), default=(2, 5, 10))
     parser.add_argument("--sustained-seconds", type=int, default=180)
+    parser.add_argument("--same-dataset-repeats", type=int, choices=range(1, 6), metavar="N",
+                        help="run only N consecutive 10-user same-dataset phases, up to five")
+    parser.add_argument("--verify-write-readiness", action="store_true")
     args = parser.parse_args()
     args.work.mkdir(mode=0o700, parents=True, exist_ok=True)
     for api in APIS:
         assert any(event["event"] == "ready" for event in pool_events(api)), f"Pool probe missing in {api}"
-    plans = [(f"{users}-{layout}", ("--users", str(users), "--layout", layout))
-             for users in sorted(set(args.users)) for layout in ("shared", "split")]
-    if 10 in args.users:
-        plans.append(("10-sustained", ("--users", "10", "--layout", "split", "--sustained",
-                                       "--seconds", str(args.sustained_seconds))))
+    if args.same_dataset_repeats:
+        plans = [(f"10-shared-{wave}", ("--users", "10", "--layout", "shared"))
+                 for wave in range(1, args.same_dataset_repeats + 1)]
+    else:
+        plans = [(f"{users}-{layout}", ("--users", str(users), "--layout", layout))
+                 for users in sorted(set(args.users)) for layout in ("shared", "split")]
+        if 10 in args.users:
+            plans.append(("10-sustained", ("--users", "10", "--layout", "split", "--sustained",
+                                           "--seconds", str(args.sustained_seconds))))
     writes, reports = [], {}
     for name, options in plans:
+        if args.verify_write_readiness:
+            options += ("--verify-write-readiness",)
         phase_writes, reports[name] = run_phase(args.work, name, *options)
         writes.extend(phase_writes)
     (args.work / "summary.json").write_text(json.dumps(reports, indent=2))

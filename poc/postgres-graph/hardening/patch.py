@@ -1,7 +1,9 @@
 """Apply narrow, hash-guarded staging changes to the pinned Cognee image."""
 
 from hashlib import sha256
+import os
 from pathlib import Path
+from shutil import copyfile
 
 
 ROOT = Path("/app/cognee")
@@ -116,3 +118,65 @@ patch(
         ),
     ],
 )
+
+profiling = os.environ.get("PGGRAPH_REMEMBER_PROFILE") == "1"
+coordinated = os.environ.get("PGGRAPH_COGNIFY_COORDINATION") == "1"
+if coordinated and not profiling:
+    raise RuntimeError("Build with the timing probes when testing cognify coordination")
+
+if profiling:
+    copyfile("/tmp/pggraph-remember-profile.py", ROOT / "_remember_profile.py")
+    if coordinated:
+        copyfile("/tmp/pggraph-cognify-coordination.py", ROOT / "_cognify_coordination.py")
+    patch(
+        "api/v1/remember/routers/get_remember_router.py",
+        "2613a214b7ffc770cda163b4447f4a75add6184743550be7cc3f3fb70dac5275",
+        [(
+            "            result = await cognee_remember(\n                # For code,",
+            "            from cognee._remember_profile import measure_remember\n\n"
+            "            result = await measure_remember(\n                raw_items, cognee_remember,\n                # For code,",
+        )],
+    )
+    patch(
+        "api/v1/remember/remember.py",
+        "8a104834a5c8291046b9b0513efd5f07b70a00da45a47464884a3dc5d83deb6d",
+        [
+            (
+                "        async def _run():\n            await add(\n",
+                "        async def _run():\n            from cognee._remember_profile import measure\n\n"
+                "            await measure(\n                \"add\", add,\n",
+            ),
+            (
+                "                cognify_result = await cognify(\n                    datasets=datasets_arg,",
+                "                cognify_result = await measure(\n                    \"cognify\", cognify,\n"
+                "                    datasets=datasets_arg,",
+            ),
+        ],
+    )
+    patch(
+        "modules/pipelines/operations/pipeline.py",
+        "45cb1136771260c8bb771904f5c5c3eb61a465f69c487fcd2eaff3e50c5d5807",
+        [
+            ("from cognee.infrastructure.locks import get_dataset_lock, held_datasets\n",
+             "from cognee._remember_profile import measure_lock\n"
+             "from cognee.infrastructure.locks import get_dataset_lock, held_datasets\n"),
+            ("            await get_dataset_lock(dataset.id),",
+             "            measure_lock(await get_dataset_lock(dataset.id)),"),
+        ],
+    )
+    patch(
+        "modules/cognify/memory_pipelines.py",
+        "953ba646d9b81e75a5184859fbd45918efb7c858baf78d7bbbbc20ccf490209c",
+        [
+            ("from cognee.infrastructure.locks import get_dataset_lock, held_datasets\n",
+             "from cognee._remember_profile import measure, measure_lock\n"
+             + ("from cognee._cognify_coordination import coordinate_cognify\n" if coordinated else "")
+             + "from cognee.infrastructure.locks import get_dataset_lock, held_datasets\n"),
+            ("                await get_dataset_lock(dataset.id),",
+             ("                coordinate_cognify(dataset.id),\n" if coordinated else "")
+             + "                measure_lock(await get_dataset_lock(dataset.id)),"),
+            ("                indexed = await _run_indexing(indexing_tasks, {**run_params, \"data\": selected})",
+             "                indexed = await measure(\n                    \"indexing\", _run_indexing, "
+             "indexing_tasks, {**run_params, \"data\": selected}\n                )"),
+        ],
+    )

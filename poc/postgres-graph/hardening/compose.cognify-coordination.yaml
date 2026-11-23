@@ -1,0 +1,11 @@
+# Opt into both timing and cross-API coordination for this staging experiment.
+x-coordinated-image: &coordinated-image
+  image: mcom-pggraph-cognify-coordination:1.6.7-local
+  build:
+    args:
+      PGGRAPH_REMEMBER_PROFILE: "1"
+      PGGRAPH_COGNIFY_COORDINATION: "1"
+
+services:
+  cognee-1: *coordinated-image
+  cognee-2: *coordinated-image

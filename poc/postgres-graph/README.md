@@ -267,3 +267,62 @@ item once confirmed. Keep an unresolved write pending for reconciliation. The
 probe replays the same text after confirmation to check physical item, graph
 and chunk identities. Concurrent replays before the first write settles remain
 outside this test. [Results](../../memory-bank/phase-1-pggraph-jwt-retry.md)
+
+## Profile same-dataset writes
+
+Use a fresh disposable daemon. Enable the timing image alongside the pool
+probe when building and starting the APIs. Use the same seed and prepare
+commands from the API load section.
+
+```sh
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.api-load.yaml \
+  -f hardening/compose.remember-profile.yaml build cognee-1
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.api-load.yaml \
+  -f hardening/compose.remember-profile.yaml up -d --no-build --wait
+work=$(mktemp -d)
+python3 poc/postgres-graph/hardening/run-api-load.py "$work" --same-dataset-repeats 3
+python3 poc/postgres-graph/hardening/report-remember-profile.py "$work"
+```
+
+Run the report even if the latency gate fails. It joins the three write
+initiators per wave with the timing events held in both API containers. The
+build flag enables the probes only in the profiling image. The report counts
+overlapping Ollama calls once when calculating elapsed time within a write.
+[Results](../../memory-bank/phase-1-pggraph-remember-profile.md)
+
+## Coordinate cognify across APIs
+
+On fresh staging, use the coordination overlay in place of the timing overlay.
+It enables the timing probes too. The experiment uses a 750 ms collection
+window and one PostgreSQL session lock per dataset for the default indexing
+and cognify chain.
+
+```sh
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.api-load.yaml \
+  -f hardening/compose.cognify-coordination.yaml build cognee-1
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.api-load.yaml \
+  -f hardening/compose.cognify-coordination.yaml up -d --no-build --wait
+docker exec mcom-pggraph-poc-dind docker cp /poc/hardening/check-coordinator-lock.py mcom-pggraph-poc-cognee-1-1:/tmp/check-coordinator-lock.py
+docker exec mcom-pggraph-poc-dind docker exec mcom-pggraph-poc-cognee-1-1 python /tmp/check-coordinator-lock.py
+```
+
+Use the API load section to seed the two datasets and prepare users. Then run
+three repeats. If the load command reports a missed gate, collect the timing
+report and inspect the request results before cleanup.
+
+```sh
+work=$(mktemp -d)
+python3 poc/postgres-graph/hardening/run-api-load.py "$work" --same-dataset-repeats 3
+python3 poc/postgres-graph/hardening/report-remember-profile.py "$work" --require-coordination
+```
+
+The reporter checks that each successful write has coordinator timings and
+that local cognify lock intervals on the two replicas never overlap.
+Add `--verify-write-readiness` to the load command on fresh staging to confirm
+each write immediately through graph recall on the other API. Each write in
+the phase JSON then records an observed time from submission to confirmation.
+[Results](../../memory-bank/phase-1-pggraph-cognify-coordination.md)

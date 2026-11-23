@@ -1,0 +1,10 @@
+# Optional timing probes for the disposable PoC APIs.
+x-profile-image: &profile-image
+  image: mcom-pggraph-remember-profile:1.6.7-local
+  build:
+    args:
+      PGGRAPH_REMEMBER_PROFILE: "1"
+
+services:
+  cognee-1: *profile-image
+  cognee-2: *profile-image

@@ -121,7 +121,15 @@ def phase(args):
 
                     receipt = timed(records, i, "remember", 200, write, marker)
                     if receipt:
-                        writes.append({"layout": layout, "marker": marker})
+                        write_info = {"layout": layout, "marker": marker}
+                        if args.verify_write_readiness:
+                            sent_at = records[-1]["start"]
+                            other_api = BASES[1 - i % 2]
+                            confirmed = timed(records, i, "ready_graph", 200, lambda: checked_read(
+                                other_api, token, dataset, marker, "GRAPH_COMPLETION"), marker)
+                            if confirmed:
+                                write_info["graph_confirmed_s"] = round(records[-1]["end"] - sent_at, 4)
+                        writes.append(write_info)
                     iteration += 1
                     if not args.sustained or time.time() + 3 >= deadline:
                         break
@@ -234,6 +242,8 @@ def main():
     parser.add_argument("--layout", choices=("shared", "split"), default="shared")
     parser.add_argument("--seconds", type=int, default=20)
     parser.add_argument("--sustained", action="store_true")
+    parser.add_argument("--verify-write-readiness", action="store_true",
+                        help="confirm each acknowledged write immediately via graph recall on the other API")
     args = parser.parse_args()
     if args.action == "prepare":
         prepare()
