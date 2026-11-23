@@ -79,13 +79,22 @@ def mutation_audit(dataset, tag, cut=None):
             sql(f"""
                 CREATE SCHEMA {namespace};
                 CREATE TABLE {namespace}.mutations (
-                    at timestamptz, pid integer, transaction_id xid8, relation text, operation text, app text
+                    at timestamptz, pid integer, transaction_id xid8, relation text, operation text,
+                    app text, identity jsonb
                 );
                 CREATE FUNCTION {namespace}.record_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+                DECLARE
+                    changed jsonb;
+                    row_identity jsonb;
                 BEGIN
+                    changed := CASE WHEN TG_OP = 'DELETE' THEN to_jsonb(OLD) ELSE to_jsonb(NEW) END;
+                    row_identity := CASE WHEN TG_TABLE_NAME = 'graph_edge'
+                        THEN jsonb_build_array(changed->>'source_id', changed->>'target_id',
+                                               changed->>'relationship_name')
+                        ELSE jsonb_build_array(changed->>'id') END;
                     INSERT INTO {namespace}.mutations
                     VALUES (clock_timestamp(), pg_backend_pid(), pg_current_xact_id(), TG_TABLE_NAME, TG_OP,
-                            current_setting('application_name'));
+                            current_setting('application_name'), row_identity);
                     RETURN NULL;
                 END
                 $$;
@@ -102,7 +111,8 @@ def mutation_audit(dataset, tag, cut=None):
                              if handoff else "")
             return {str(database): db_json(
                 f"SELECT pid, transaction_id, relation, operation, count(*) AS rows, min(at) AS first_at, "
-                f"max(at) AS last_at, app{commit_time}{after_handoff} FROM {namespace}.mutations WHERE at >= '{since}' "
+                f"max(at) AS last_at, app, jsonb_agg(DISTINCT identity ORDER BY identity) AS identities"
+                f"{commit_time}{after_handoff} FROM {namespace}.mutations WHERE at >= '{since}' "
                 "GROUP BY pid, transaction_id, relation, operation, app ORDER BY first_at", database
             ) for database in installed}
 

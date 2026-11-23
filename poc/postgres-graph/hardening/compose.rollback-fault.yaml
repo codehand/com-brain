@@ -1,0 +1,5 @@
+# Load the rollback gate only in the first disposable API worker.
+services:
+  cognee-1:
+    environment:
+      GUNICORN_CMD_ARGS: "--config /coordinator-fault-probe/rollback_gate.py"

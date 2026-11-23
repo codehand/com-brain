@@ -46,6 +46,8 @@ Chạy lại bài ngắt phiên trước graph và verifier ACL cuối lượt. 
 
 Giữ **NO-GO production**. Bài tiếp theo cần cố ý kéo dài rollback sau khi mất phiên giữ khóa để kiểm chứng việc API 2 xử lý lại cùng item. Tiêu chí là rollback cũ không xóa dữ liệu do lượt mới tạo và hai API vẫn thấy cùng dữ liệu. Cần xác định cách kết thúc các run `STARTED` bị bỏ lại sau SIGKILL dựa trên quyền sở hữu đã mất.
 
+Bài rollback chậm đã tái hiện mất chunk graph và vector sau khi API 2 báo hoàn tất. [Kết quả rollback chậm](./phase-1-pggraph-delayed-rollback.md)
+
 ## Giới hạn
 
 Các điểm lỗi đều thuộc lượt indexing đầu tiên của `remember` foreground. Hai điểm này bao quát tình trạng graph và vector lệch pha trong các giao dịch được quan sát. Các điểm trong lượt trích xuất tiếp theo, lỗi im lặng trên kết nối còn mở, đường ghi nền và thao tác xóa concurrent cần bài thử riêng.

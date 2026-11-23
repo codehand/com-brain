@@ -15,5 +15,6 @@
 - [PostgreSQL graph: vòng hardening staging](./phase-1-pggraph-hardening.md): image vá cục bộ, migration, pool/lock, graph UI, fault injection và restore.
 - [PostgreSQL graph: tiếp quản khi cognify gián đoạn](./phase-1-pggraph-cognify-faults.md): phục hồi dữ liệu, phiên graph còn chờ sau SIGKILL và thử phát hiện kết nối đã mất.
 - [PostgreSQL graph: tiếp quản sau khi commit một phần](./phase-1-pggraph-partial-write-faults.md): audit thứ tự rollback, phục hồi dữ liệu và các run còn STARTED sau SIGKILL.
+- [PostgreSQL graph: rollback chậm sau bàn giao](./phase-1-pggraph-delayed-rollback.md): tái hiện API 1 xóa chunk đã được API 2 phục hồi và retry báo hoàn tất khi dữ liệu vẫn thiếu.
 
 Các tài liệu này ghi quyết định, kế hoạch và kết quả kiểm kê. Chưa có thay đổi nào cho cấu hình xác thực hoặc phân quyền của stack đang chạy.

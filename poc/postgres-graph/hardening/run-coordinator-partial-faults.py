@@ -56,7 +56,7 @@ def verify_cut(dataset, cut, markers, payloads, commits, since):
     probe.emit("before_fault", {"marker": old, "committed": commits, "pipeline_runs": runs})
 
 
-def inject(dataset, cut, case, markers, payloads, read_audit, since):
+def inject(dataset, cut, case, markers, payloads, read_audit, since, finish_handoff=None):
     processes = []
     states = []
     restore_api1 = False
@@ -125,7 +125,8 @@ def inject(dataset, cut, case, markers, payloads, read_audit, since):
                     "leader_blocked_pid": blocked, "holder_pid": int(holder), "follower_pid": int(waiter),
                     "leader_waited_until_gate_release": blocked in before_release["graph"], "states": states}
         probe.emit("lock_evidence", evidence)
-        outcomes = [probe.finish(process) for process in processes]
+        outcomes = (finish_handoff(evidence, leader, follower) if finish_handoff
+                    else [probe.finish(process) for process in processes])
         probe.emit("requests", outcomes)
         return evidence, outcomes
     finally:
@@ -209,17 +210,22 @@ def run_case(dataset, cut, case):
     return all(outcome.values())
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cut", choices=CUTS, help="run only the selected committed-write boundary")
-    parser.add_argument("--case", choices=probe.CASES, help="run only the selected failure mode")
-    args = parser.parse_args()
+def setup_staging():
     dataset = probe.setup_client()
     assert probe.sql("SHOW track_commit_timestamp") == "on", "Enable commit timestamps on disposable PostgreSQL"
     apps = probe.sql(f"SELECT count(DISTINCT application_name) FROM pg_stat_activity "
                      f"WHERE application_name IN ('{probe.LEADER_APP}', '{APP2}')")
     assert apps == "2", "Start both staging APIs with the coordinator fault overlay"
     probe.emit("postgres", {"client_connection_check_interval": probe.sql("SHOW client_connection_check_interval")})
+    return dataset
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cut", choices=CUTS, help="run only the selected committed-write boundary")
+    parser.add_argument("--case", choices=probe.CASES, help="run only the selected failure mode")
+    args = parser.parse_args()
+    dataset = setup_staging()
     results = [run_case(dataset, cut, case) for case in ((args.case,) if args.case else probe.CASES)
                for cut in ((args.cut,) if args.cut else CUTS)]
     return 0 if all(results) else 1

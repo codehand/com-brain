@@ -384,3 +384,27 @@ and the original pipeline run statuses. Use `--cut after-graph` or
 `--cut after-vector` and `--case lock-session` or `--case api-kill` to run
 a subset. A missed check returns a nonzero exit even when the data recovers.
 [Results](../../memory-bank/phase-1-pggraph-partial-write-faults.md)
+
+## Check whether a delayed rollback removes recovered data
+
+Follow the partial-write setup above on a fresh disposable daemon. Include
+the rollback overlay in the command that starts the APIs, then seed the ACL
+fixture inside API 2.
+
+```sh
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.cognify-coordination.yaml \
+  -f hardening/compose.coordinator-fault.yaml -f hardening/compose.rollback-fault.yaml \
+  up -d --no-build --wait
+work=$(mktemp -d)
+python3 poc/postgres-graph/hardening/run-coordinator-rollback-fault.py --replay >"$work/delayed-rollback.jsonl"
+```
+
+The API 1 worker pauses a marked rollback after it reads the deletion targets
+and before it starts a deletion transaction. The runner confirms API 2
+committed an update of the same graph chunk and both APIs can read that item.
+It then releases API 1 and checks the exact row identities, per-item pipeline
+stamps and recall. A failed gate exits nonzero. `--replay` runs one ordinary
+exact-payload retry after the failed state has been recorded and both writes
+have stopped.
+[Results](../../memory-bank/phase-1-pggraph-delayed-rollback.md)
