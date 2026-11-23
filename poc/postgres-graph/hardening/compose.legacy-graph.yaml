@@ -1,0 +1,10 @@
+# Use only with the disposable PostgreSQL graph PoC.
+services:
+  cognee-1:
+    environment:
+      GRAPH_DATABASE_PROVIDER: postgres
+      GRAPH_DATASET_DATABASE_HANDLER: postgres_graph
+  cognee-2:
+    environment:
+      GRAPH_DATABASE_PROVIDER: postgres
+      GRAPH_DATASET_DATABASE_HANDLER: postgres_graph

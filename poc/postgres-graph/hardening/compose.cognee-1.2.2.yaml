@@ -1,0 +1,9 @@
+services:
+  cognee-1:
+    image: cognee/cognee@sha256:5e82cfaeb4a9f9fe37b1f21cab1eb3092b51f989229c7101b54f748d65f77da8
+    environment:
+      LLM_ENDPOINT: http://127.0.0.1:11434/v1
+  cognee-2:
+    image: cognee/cognee@sha256:5e82cfaeb4a9f9fe37b1f21cab1eb3092b51f989229c7101b54f748d65f77da8
+    environment:
+      LLM_ENDPOINT: http://127.0.0.1:11434/v1

@@ -23,7 +23,7 @@
 ## Việc còn thiếu trước quyết định production
 
 1. Adapter upstream vẫn đánh dấu `postgres_demo` là demo. Bản vá project-local tạo nghĩa vụ duy trì fork, pin source và chạy kiểm thử lại ở mỗi lần nâng cấp; chưa có cam kết hỗ trợ upstream.
-2. Chạy migration qua **runner/version stamp** từ bản pre-provenance có graph thật, kiểm tra rollback của dữ liệu và nâng cấp image nhiều phiên bản; bài hiện tại mới chứng minh DDL trực tiếp trên filler rỗng.
+2. Bài mô phỏng đã kiểm chứng rollback DDL và retry. Bài restore từ image chính thức đã kiểm chứng nâng cấp Cognee `1.2.2` trước provenance và Cognee `1.5.3` có shared schema lên `1.6.7-local`. Hai đường giữ nguyên bố trí lưu trữ của nguồn. [Diễn tập runner](./phase-1-pggraph-migration-runner.md) · [Nâng cấp từ backup thật](./phase-1-pggraph-real-image-upgrade.md)
 3. Đo **10 user/API request** đồng thời, pool wait, p95/p99, graph read lớn và tải kéo dài; bài 10 writer trực tiếp chỉ cô lập tác động advisory lock. Đặt trần kết nối có reserve rõ ràng cho cache/worker/maintenance; kiểm soát race giữa count và full-read ở UI.
 4. Thử thêm lỗi ở các điểm graph/vector/relational, xóa dataset đồng thời hai API, retry và orphan cleanup. Lượt kill Postgres hiện tại trả 409 rồi retry thành công, không chứng minh mọi lỗi đều tự phục hồi.
 

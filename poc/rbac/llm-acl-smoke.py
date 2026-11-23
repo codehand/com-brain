@@ -11,6 +11,7 @@ import uuid
 
 
 BASE = ["http://127.0.0.1:28000", "http://127.0.0.1:28002"]
+UPLOAD_TEXT = os.environ.get("RBAC_ACL_UPLOAD_TEXT") == "1"
 TAG = secrets.token_hex(5).upper()
 OWNER_MARK = f"RBAC_OWNER_{TAG}"
 EDITOR_MARK = f"RBAC_EDITOR_{TAG}"
@@ -46,14 +47,21 @@ def remember(base, token, dataset_id, text):
     boundary = "rbac-acl-" + uuid.uuid4().hex
     fields = {
         "datasetId": dataset_id,
-        "raw_data": text,
         "self_improvement": "false",
         "run_in_background": "false",
     }
+    if not UPLOAD_TEXT:
+        fields["raw_data"] = text
     body = b"".join(
         f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
         for key, value in fields.items()
-    ) + f"--{boundary}--\r\n".encode()
+    )
+    if UPLOAD_TEXT:
+        body += (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="data"; filename="{boundary}.txt"\r\n'
+            f'Content-Type: text/plain\r\n\r\n{text}\r\n'
+        ).encode()
+    body += f"--{boundary}--\r\n".encode()
     req = urllib.request.Request(
         base + "/api/v1/remember", data=body, method="POST",
         headers={"Authorization": f"Bearer {token}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
@@ -142,6 +150,38 @@ def main():
         receipts[label] = result["items"][0]["id"]
         print(f"PASS remember/cognify {label}: {result.get('elapsed_seconds')}s", flush=True)
 
+    fixture_path = os.environ.get("RBAC_RESTORE_FIXTURE_OUT")
+
+    def save_fixture():
+        if not fixture_path:
+            return
+        assert fixture_path == "/tmp/rbac-restore-fixture.json", "Fixture must stay outside the repo"
+        fixture = {
+            "format_version": 1,
+            "users": {
+                label: {"email": email, "password": password, "id": user_id}
+                for label, (email, password, user_id) in users.items()
+            },
+            "shared": {
+                "id": shared, "name": shared_name,
+                "owner_marker": OWNER_MARK, "editor_marker": EDITOR_MARK,
+                "owner_data_id": receipts["owner"], "editor_data_id": receipts["editor"],
+            },
+            "private": {
+                "id": other, "name": other_name,
+                "marker": OTHER_MARK, "data_id": receipts["outsider"],
+            },
+        }
+        fd = os.open(fixture_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as output:
+            json.dump(fixture, output, sort_keys=True)
+        print("Saved private restore fixture outside repo", flush=True)
+
+    if os.environ.get("RBAC_RESTORE_FIXTURE_ONLY") == "1":
+        assert fixture_path, "Fixture output is required for seed-only mode"
+        save_fixture()
+        return
+
     for base in BASE:
         status, _ = call(base, "GET", "/api/v1/users/me")
         expect(f"anonymous authentication {base}", status, 401)
@@ -207,30 +247,7 @@ def main():
             assert (label == "outsider") == has_chunk(chunks, other, OTHER_MARK), ("implicit marker leak", label, base, str(chunks)[:700])
             print(f"PASS implicit recall isolation {label} {base}", flush=True)
 
-    fixture_path = os.environ.get("RBAC_RESTORE_FIXTURE_OUT")
-    if fixture_path:
-        assert fixture_path == "/tmp/rbac-restore-fixture.json", "Fixture must stay outside the repo"
-        fixture = {
-            "format_version": 1,
-            "users": {
-                label: {"email": email, "password": password, "id": user_id}
-                for label, (email, password, user_id) in users.items()
-            },
-            "shared": {
-                "id": shared, "name": shared_name,
-                "owner_marker": OWNER_MARK, "editor_marker": EDITOR_MARK,
-                "owner_data_id": receipts["owner"], "editor_data_id": receipts["editor"],
-            },
-            "private": {
-                "id": other, "name": other_name,
-                "marker": OTHER_MARK, "data_id": receipts["outsider"],
-            },
-        }
-        fd = os.open(fixture_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as output:
-            json.dump(fixture, output, sort_keys=True)
-        print("Saved private restore fixture outside repo", flush=True)
-
+    save_fixture()
     print(f"PASS real-memory ACL on both APIs; SHARED={shared} PRIVATE={other}", flush=True)
 
 

@@ -1,0 +1,16 @@
+# Keep embeddings compatible across the original release and the target image.
+x-upgrade-embedding: &upgrade-embedding
+  EMBEDDING_PROVIDER: openai_compatible
+  EMBEDDING_MODEL: all-minilm:22m
+  EMBEDDING_DIMENSIONS: "384"
+  EMBEDDING_ENDPOINT: http://127.0.0.1:11434/v1
+  EMBEDDING_MAX_COMPLETION_TOKENS: "256"
+
+services:
+  ollama:
+    environment:
+      OLLAMA_MAX_LOADED_MODELS: "2"
+  cognee-1:
+    environment: *upgrade-embedding
+  cognee-2:
+    environment: *upgrade-embedding

@@ -53,29 +53,44 @@ def env_valid(data):
     assert all(re.fullmatch(r"[0-9a-f]{64}", value) for value in values.values()), "Invalid PoC .env value"
 
 
-def metadata():
+def validate_graph_metadata(rows, layout, *, expected_count=None):
+    assert layout in ("shared", "legacy"), "Invalid graph layout"
+    if expected_count is not None:
+        assert expected_count in ((2, 10) if layout == "shared" else (2,)), "Invalid dataset count"
+        assert len(rows) == expected_count, f"{layout} backup requires exactly {expected_count} datasets"
+    assert len({row["dataset_id"] for row in rows}) == len(rows)
+    for row in rows:
+        dataset_id = row["dataset_id"]
+        assert row["vector_database_name"] == dataset_id
+        if layout == "shared":
+            assert row["graph_database_name"] == "cognee"
+            assert row["graph_schema"] == "ds_" + dataset_id.replace("-", "")
+        else:
+            assert row["graph_database_name"] == dataset_id and row["graph_schema"] is None
+
+
+def metadata(layout):
     sql = """SELECT coalesce(json_agg(json_build_object('dataset_id',dataset_id,'vector_database_name',vector_database_name,'graph_database_name',graph_database_name,'graph_schema',graph_database_connection_info->>'graph_database_schema') ORDER BY dataset_id),'[]'::json) FROM dataset_database"""
     rows = json.loads(inner("docker", "exec", PG, "psql", "-U", "cognee", "-d", "cognee", "-Atc", sql))
     schemas = set(inner("docker", "exec", PG, "psql", "-U", "cognee", "-d", "cognee", "-Atc",
                         "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'ds_%'").decode().splitlines())
     databases = set(inner("docker", "exec", PG, "psql", "-U", "cognee", "-d", "cognee", "-Atc",
                           "SELECT datname FROM pg_database").decode().splitlines())
-    assert len(rows) == len(schemas), "Dataset and graph schema counts differ"
+    validate_graph_metadata(rows, layout)
+    assert schemas == {row["graph_schema"] for row in rows if row["graph_schema"] is not None}
     for row in rows:
-        assert row["graph_database_name"] == "cognee"
-        assert row["vector_database_name"] == row["dataset_id"] and row["vector_database_name"] in databases
-        assert row["graph_schema"] == "ds_" + row["dataset_id"].replace("-", "") and row["graph_schema"] in schemas
+        assert {row["vector_database_name"], row["graph_database_name"]} <= databases
     return rows
 
 
-def backup(destination):
+def backup(destination, layout, dataset_count):
     assert not destination.exists(), "Archive already exists"
     free = shutil.disk_usage(ROOT).free
     assert free >= RESERVE + 2 * 1024**3, "Insufficient room for backup and 50 GiB reserve"
-    with tempfile.TemporaryDirectory(dir=ROOT / "backups") as temp:
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
         work = Path(temp)
-        rows = metadata()
-        assert len(rows) == 10, "Backup gate requires exactly ten datasets"
+        rows = metadata(layout)
+        validate_graph_metadata(rows, layout, expected_count=dataset_count)
         fixture = inner("docker", "exec", API, "cat", "/tmp/rbac-restore-fixture.json")
         assert json.loads(fixture)["format_version"] == 1
         env = (ROOT / ".env").read_bytes()
@@ -93,7 +108,8 @@ def backup(destination):
         files = {name: {"sha256": sha256(work / name), "bytes": (work / name).stat().st_size}
                  for name in ("poc.env", "fixture.json", *VOLUMES)}
         manifest = {"format_version": 1, "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                    "datasets": rows, "files": files, "volumes": {member: volume for member, (volume, _) in VOLUMES.items()}}
+                    "datasets": rows, "dataset_count": dataset_count, "graph_layout": layout, "files": files,
+                    "volumes": {member: volume for member, (volume, _) in VOLUMES.items()}}
         (work / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
         with tarfile.open(destination, "w:gz") as archive:
             for name in sorted(MEMBERS):
@@ -109,7 +125,7 @@ def inspect_archive(archive, env_path):
         members = bundle.getmembers()
         assert {m.name for m in members} == MEMBERS and all(m.isfile() for m in members), "Missing or unexpected archive member"
         manifest = json.load(bundle.extractfile("manifest.json"))
-        assert manifest["format_version"] == 1 and len(manifest["datasets"]) == 10
+        assert manifest["format_version"] == 1
         assert set(manifest["files"]) == MEMBERS - {"manifest.json"}
         assert manifest["volumes"] == {member: volume for member, (volume, _) in VOLUMES.items()}
         total = 0
@@ -133,12 +149,10 @@ def inspect_archive(archive, env_path):
         assert env_path.is_file() and env_path.read_bytes() == env, "PoC .env does not match archive"
         fixture = json.load(bundle.extractfile("fixture.json"))
         assert fixture["format_version"] == 1
-        ids = {row["dataset_id"] for row in manifest["datasets"]}
-        assert len(ids) == 10
-        for row in manifest["datasets"]:
-            assert row["vector_database_name"] == row["dataset_id"]
-            assert row["graph_database_name"] == "cognee"
-            assert row["graph_schema"] == "ds_" + row["dataset_id"].replace("-", "")
+        expected_count = manifest.get("dataset_count", 10)
+        assert expected_count in (2, 10), "Invalid archive dataset count"
+        validate_graph_metadata(manifest["datasets"], manifest.get("graph_layout", "shared"),
+                                expected_count=expected_count)
         return manifest, max(total, expanded)
 
 
@@ -180,10 +194,10 @@ def restore(archive, env_path):
 
 def verify_metadata(archive, env_path):
     manifest, _ = inspect_archive(archive, env_path)
-    restored = {row["dataset_id"]: row for row in metadata()}
+    restored = {row["dataset_id"]: row for row in metadata(manifest.get("graph_layout", "shared"))}
     for expected in manifest["datasets"]:
         assert restored.get(expected["dataset_id"]) == expected, "Restored graph/vector metadata differs from manifest"
-    print("PASS archived dataset UUIDs, graph schemas and vector databases match manifest")
+    print("PASS archived dataset UUIDs and graph/vector storage mappings match manifest")
 
 
 def install_fixture(archive, env_path):
@@ -203,10 +217,19 @@ def main():
                                             "verify-metadata", "install-fixture"))
     parser.add_argument("archive", type=Path)
     parser.add_argument("--env-file", type=Path, default=ROOT / ".env")
+    parser.add_argument("--legacy-graph", action="store_true",
+                        help="back up two datasets with one PostgreSQL database per dataset")
+    parser.add_argument("--dataset-count", type=int, choices=(2, 10),
+                        help="expected number of initialized datasets for backup")
     args = parser.parse_args()
+    if args.action != "backup" and (args.legacy_graph or args.dataset_count is not None):
+        parser.error("graph layout and dataset count options are for backup; restore uses the manifest")
     if args.action == "backup":
+        count = args.dataset_count or (2 if args.legacy_graph else 10)
+        if args.legacy_graph and count != 2:
+            parser.error("--legacy-graph requires two initialized datasets")
         args.archive.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        backup(args.archive)
+        backup(args.archive, "legacy" if args.legacy_graph else "shared", count)
     elif args.action == "inspect":
         manifest, size = inspect_archive(args.archive, args.env_file)
         print(json.dumps({"inspect": "PASS", "datasets": len(manifest["datasets"]), "member_bytes": size}))

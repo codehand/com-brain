@@ -1,0 +1,5 @@
+services:
+  cognee-1:
+    image: cognee/cognee@sha256:0f218a4aed555e0109fca5980c4a5d4dfa09c7d09f1dcd8f6dc0f914d90b0c1f
+  cognee-2:
+    image: cognee/cognee@sha256:0f218a4aed555e0109fca5980c4a5d4dfa09c7d09f1dcd8f6dc0f914d90b0c1f

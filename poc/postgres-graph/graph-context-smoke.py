@@ -5,10 +5,10 @@ Run inside cognee-1 after llm-acl-smoke.py saved its private fixture at
 /tmp/rbac-restore-fixture.json. Never copy the fixture into the repository.
 """
 
+import argparse
 import asyncio
 import json
 import os
-import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -81,12 +81,17 @@ def verify_api(fixture):
         print(f"PASS graph-backed recall and ACL on {base}", flush=True)
 
 
-async def verify_schemas(fixture):
-    connection = await asyncpg.connect(
+async def connect(database):
+    return await asyncpg.connect(
         host=os.environ["DB_HOST"], port=int(os.environ["DB_PORT"]),
-        database=os.environ["DB_NAME"], user=os.environ["DB_USERNAME"],
+        database=database, user=os.environ["DB_USERNAME"],
         password=os.environ["DB_PASSWORD"],
     )
+
+
+async def verify_schemas(fixture, legacy_graph):
+    database = os.environ["DB_NAME"]
+    connection = await connect(database)
     try:
         expected = {
             fixture["shared"]["id"]: {fixture["shared"]["owner_marker"], fixture["shared"]["editor_marker"]},
@@ -94,34 +99,51 @@ async def verify_schemas(fixture):
         }
         all_markers = set().union(*expected.values())
         for dataset_id, markers in expected.items():
-            schema = "ds_" + UUID(dataset_id).hex
+            dataset_uuid = UUID(dataset_id)
             row = await connection.fetchrow(
                 "SELECT graph_database_name, graph_dataset_database_handler, graph_database_connection_info "
-                "FROM dataset_database WHERE dataset_id = $1", UUID(dataset_id))
-            assert row and row["graph_database_name"] == os.environ["DB_NAME"]
-            assert row["graph_dataset_database_handler"] == "postgres_graph_shared"
-            info = row["graph_database_connection_info"]
-            if isinstance(info, str):
-                info = json.loads(info)
-            assert info["graph_database_schema"] == schema
-            # The schema is constructed from a validated UUID, never user SQL.
-            rows = await connection.fetch(f'SELECT name, properties FROM "{schema}".graph_node')
-            edges = await connection.fetchval(f'SELECT count(*) FROM "{schema}".graph_edge')
+                "FROM dataset_database WHERE dataset_id = $1", dataset_uuid)
+            assert row
+            if legacy_graph:
+                assert row["graph_database_name"] == str(dataset_uuid)
+                assert row["graph_dataset_database_handler"] == "postgres_graph"
+                schema = "public"
+                graph_connection = await connect(str(dataset_uuid))
+            else:
+                assert row["graph_database_name"] == database
+                assert row["graph_dataset_database_handler"] == "postgres_graph_shared"
+                schema = "ds_" + dataset_uuid.hex
+                info = row["graph_database_connection_info"]
+                if isinstance(info, str):
+                    info = json.loads(info)
+                assert info["graph_database_schema"] == schema
+                graph_connection = connection
+            try:
+                rows = await graph_connection.fetch(f'SELECT name, properties FROM "{schema}".graph_node')
+                edges = await graph_connection.fetchval(f'SELECT count(*) FROM "{schema}".graph_edge')
+            finally:
+                if legacy_graph:
+                    await graph_connection.close()
             assert rows and edges, (dataset_id, len(rows), edges)
             contents = "\n".join(str(row["name"]) + str(row["properties"]) for row in rows)
             assert all(marker in contents for marker in markers), dataset_id
             assert all(marker not in contents for marker in all_markers - markers), dataset_id
-            print(f"PASS physical graph schema {schema}: {len(rows)} nodes, {edges} edges", flush=True)
+            print(f"PASS physical graph {row['graph_database_name']}.{schema}: "
+                  f"{len(rows)} nodes, {edges} edges", flush=True)
     finally:
         await connection.close()
 
 
 def main():
-    with open(sys.argv[1], encoding="utf-8") as stream:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("fixture")
+    parser.add_argument("--legacy-graph", action="store_true")
+    args = parser.parse_args()
+    with open(args.fixture, encoding="utf-8") as stream:
         fixture = json.load(stream)
     assert fixture["format_version"] == 1
     verify_api(fixture)
-    asyncio.run(verify_schemas(fixture))
+    asyncio.run(verify_schemas(fixture, args.legacy_graph))
 
 
 if __name__ == "__main__":

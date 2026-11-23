@@ -84,6 +84,82 @@ of free host space before creating a volume. Keep the archive outside Git.
 The [capacity and restore result](../../memory-bank/phase-1-pggraph-capacity-restore.md)
 records the tested behavior and its limits.
 
+## Upgrade from a historical Cognee image
+
+Use the same disposable Compose stack and start each case with fresh data
+volumes. Run the commands below in Bash from the repository root. The overrides
+pin official source images and preserve the embedding model across the upgrade.
+
+| Source | Graph layout | `source_image` | `layout_flags` | `backup_flags` |
+| --- | --- | --- | --- | --- |
+| Cognee 1.2.2 | One database per dataset, before provenance | `compose.cognee-1.2.2.yaml` | `(-f hardening/compose.legacy-graph.yaml)` | `(--legacy-graph)` |
+| Cognee 1.5.3 | Shared database, one schema per dataset, with provenance | `compose.cognee-1.5.3.yaml` | `()` | `(--dataset-count 2)` |
+
+Set `source_image` and the two Bash arrays from the table. Keep the temporary
+archive private because it contains the staging secrets and fixture passwords.
+Use the DIND startup command at the top of this README after `init.sh`.
+
+```sh
+work=$(mktemp -d)
+archive="$work/previous-release.tar.gz"
+compose() {
+  docker exec -w /poc mcom-pggraph-poc-dind docker compose -f compose.yaml \
+    -f hardening/compose.upgrade-embedding.yaml "${layout_flags[@]}" "$@"
+}
+compose up -d --wait postgres ollama
+docker exec mcom-pggraph-poc-dind sh /poc/pull-model.sh --upgrade
+compose -f "hardening/$source_image" up -d --no-build --wait
+docker exec mcom-pggraph-poc-dind docker cp /smoke/llm-acl-smoke.py mcom-pggraph-poc-cognee-1-1:/tmp/llm-acl-smoke.py
+docker exec mcom-pggraph-poc-dind docker exec -e RBAC_ACL_UPLOAD_TEXT=1 \
+  -e RBAC_RESTORE_FIXTURE_ONLY=1 -e RBAC_RESTORE_FIXTURE_OUT=/tmp/rbac-restore-fixture.json \
+  mcom-pggraph-poc-cognee-1-1 python /tmp/llm-acl-smoke.py
+python3 poc/postgres-graph/hardening/snapshot-restored-graph.py > "$work/before.json"
+python3 poc/postgres-graph/backup-bundle.py backup "$archive" "${backup_flags[@]}"
+python3 poc/postgres-graph/backup-bundle.py inspect "$archive"
+```
+
+Stop the source DIND daemon and start a fresh one with the same bind mounts and
+staging `.env`. Run these commands before starting either target API:
+
+```sh
+python3 poc/postgres-graph/backup-bundle.py restore "$archive"
+compose build cognee-1
+compose up -d --wait postgres
+python3 poc/postgres-graph/backup-bundle.py verify-metadata "$archive"
+python3 poc/postgres-graph/hardening/snapshot-restored-graph.py > "$work/restored.json"
+cmp "$work/before.json" "$work/restored.json"
+```
+
+For the 1.2.2 case, set ownership of the restored Cognee volume to the target
+image user, then upgrade first to the provenance revision and compare state.
+The source image ran as root. Both cases then upgrade to `head`.
+
+```sh
+run_migrations() {
+  compose run --rm --no-deps -T \
+    -v /poc/hardening/migration-runner-client.py:/tmp/runner.py:ro \
+    --entrypoint python cognee-1 /tmp/runner.py "$1"
+}
+if [ "$source_image" = compose.cognee-1.2.2.yaml ]; then
+  compose run --rm --no-deps -T --user 0 --entrypoint sh cognee-1 \
+    -c 'chown -R cognee:cognee /cognee-storage'
+  run_migrations postgres_graph_provenance_columns
+  python3 poc/postgres-graph/hardening/snapshot-restored-graph.py > "$work/provenance.json"
+fi
+run_migrations head
+python3 poc/postgres-graph/hardening/snapshot-restored-graph.py \
+  --after-upgrade "$work/before.json" > "$work/after.json"
+compose up -d --wait ollama
+docker exec mcom-pggraph-poc-dind sh /poc/pull-model.sh --upgrade
+compose up -d --no-build --wait
+python3 poc/postgres-graph/backup-bundle.py install-fixture "$archive"
+```
+
+Run the `verify-restore.py --post-restore-write` and `graph-context-smoke.py`
+commands from the cold backup section. Add `--legacy-graph` only to
+`graph-context-smoke.py` for the 1.2.2 case. Stop DIND and remove the private
+archive, scratch directory and staging `.env` after collecting results.
+
 ## Hardening probes
 
 The [staging result](../../memory-bank/phase-1-pggraph-hardening.md) records the
@@ -99,6 +175,24 @@ docker exec mcom-pggraph-poc-dind docker exec mcom-pggraph-poc-cognee-1-1 \
   python /tmp/check-patch.py FILLER_DATASET_UUID
 python3 poc/postgres-graph/hardening/run-graph-load.py
 python3 poc/postgres-graph/hardening/run-fault-injection.py
+```
+
+Run the [populated migration rehearsal](../../memory-bank/phase-1-pggraph-migration-runner.md)
+only on a fresh, disposable DIND staging daemon after `llm-acl-smoke.py` has
+created the shared/private datasets. It drops eight provenance columns from
+the populated shared graph, moves its revision back one step, injects a DDL
+timeout, and retries through the real runner. It is destructive to the staging
+schema and is not a production migration command. After it succeeds, verify
+both APIs and a new write using the private fixture inside API 1:
+
+```sh
+python3 poc/postgres-graph/hardening/rehearse-migration.py
+docker exec mcom-pggraph-poc-dind docker cp /smoke/verify-restore.py mcom-pggraph-poc-cognee-1-1:/tmp/verify-restore.py
+docker exec mcom-pggraph-poc-dind docker cp /poc/graph-context-smoke.py mcom-pggraph-poc-cognee-1-1:/tmp/graph-context-smoke.py
+docker exec mcom-pggraph-poc-dind docker exec mcom-pggraph-poc-cognee-1-1 \
+  python /tmp/verify-restore.py /tmp/rbac-restore-fixture.json --post-restore-write
+docker exec mcom-pggraph-poc-dind docker exec mcom-pggraph-poc-cognee-1-1 \
+  python /tmp/graph-context-smoke.py /tmp/rbac-restore-fixture.json
 ```
 
 The fault script kills and restarts only the isolated PoC Postgres container,
