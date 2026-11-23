@@ -24,7 +24,7 @@
 
 1. Adapter upstream vẫn đánh dấu `postgres_demo` là demo. Bản vá project-local tạo nghĩa vụ duy trì fork, pin source và chạy kiểm thử lại ở mỗi lần nâng cấp; chưa có cam kết hỗ trợ upstream.
 2. Bài mô phỏng đã kiểm chứng rollback DDL và retry. Bài restore từ image chính thức đã kiểm chứng nâng cấp Cognee `1.2.2` trước provenance và Cognee `1.5.3` có shared schema lên `1.6.7-local`. Hai đường giữ nguyên bố trí lưu trữ của nguồn. [Diễn tập runner](./phase-1-pggraph-migration-runner.md) · [Nâng cấp từ backup thật](./phase-1-pggraph-real-image-upgrade.md)
-3. Đo **10 user/API request** đồng thời, pool wait, p95/p99, graph read lớn và tải kéo dài; bài 10 writer trực tiếp chỉ cô lập tác động advisory lock. Đặt trần kết nối có reserve rõ ràng cho cache/worker/maintenance; kiểm soát race giữa count và full-read ở UI.
+3. Sau khi rút ngắn session xác thực JWT, ba lượt 10 người không còn lỗi pool. Retry sau khi xác nhận lần ghi đầu đã hoàn tất giữ nguyên ID. Cổng tải vẫn mở vì p95 `remember` trên cùng dataset là 105,23 giây, vượt ngưỡng 60 giây. Vẫn cần đo graph lớn, tải dài hơn và race giữa count và full-read ở UI. [Kết quả tải API trước bản vá](./phase-1-pggraph-api-load.md) · [Bản vá JWT và bài thử timeout](./phase-1-pggraph-jwt-retry.md)
 4. Thử thêm lỗi ở các điểm graph/vector/relational, xóa dataset đồng thời hai API, retry và orphan cleanup. Lượt kill Postgres hiện tại trả 409 rồi retry thành công, không chứng minh mọi lỗi đều tự phục hồi.
 
 **Cổng:** tiếp tục PoC hardening có kiểm soát hoặc so sánh backend OSS khác; chưa chuyển production và chưa bắt đầu Giai đoạn 2.

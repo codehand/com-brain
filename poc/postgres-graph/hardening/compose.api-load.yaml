@@ -1,0 +1,10 @@
+# Enable queue wait measurements only for the disposable API load test.
+x-pool-probe: &pool-probe
+  environment:
+    PYTHONPATH: /load-probe:/app
+  volumes:
+    - /poc/hardening/pool-probe:/load-probe:ro
+
+services:
+  cognee-1: *pool-probe
+  cognee-2: *pool-probe

@@ -209,3 +209,61 @@ After injecting 2,001 fake nodes into an empty filler schema, run
 confirm HTTP 413 on both APIs. Keep this graph-size probe last; it intentionally
 adds synthetic nodes without vector entries. The hardening image and scripts
 are staging artifacts, not a production deployment recipe.
+
+## API load test
+
+Use a fresh disposable daemon and the default hardening image and models from
+the top of this README. After starting Postgres and Ollama and pulling the model,
+start the APIs with the queue wait probe. Then seed the two datasets and check
+capacity before the run.
+
+```sh
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.api-load.yaml up -d --no-build --wait
+docker exec mcom-pggraph-poc-dind docker cp /smoke/llm-acl-smoke.py mcom-pggraph-poc-cognee-1-1:/tmp/llm-acl-smoke.py
+docker exec mcom-pggraph-poc-dind docker exec -e RBAC_RESTORE_FIXTURE_ONLY=1 \
+  -e RBAC_RESTORE_FIXTURE_OUT=/tmp/rbac-restore-fixture.json \
+  mcom-pggraph-poc-cognee-1-1 python /tmp/llm-acl-smoke.py
+docker exec mcom-pggraph-poc-dind docker cp /poc/hardening/api-load.py mcom-pggraph-poc-cognee-1-1:/tmp/api-load.py
+docker exec mcom-pggraph-poc-dind docker exec mcom-pggraph-poc-cognee-1-1 python /tmp/api-load.py prepare
+python3 poc/postgres-graph/measure-capacity.py before-api-load
+work=$(mktemp -d)
+python3 poc/postgres-graph/hardening/run-api-load.py "$work"
+python3 poc/postgres-graph/measure-capacity.py after-api-load
+```
+
+The matrix runs 2, 5 and 10 distinct users on both APIs, with one shared dataset
+and then with traffic split across two datasets. A final 180 second phase keeps
+10 users active and allows in-flight requests to finish. The report separates
+foreground writes, CHUNKS, graph context and expected ACL denials. Check the
+verdict for each phase and the final data verifier. The command exits with a
+failure if any phase misses its gate or stored writes differ from the writes
+acknowledged by the API. The pool probe
+records client queue waits of at least 1 ms. PostgreSQL connection and lock
+counts are sampled during each phase. See the measured results and limits in
+the [API load report](../../memory-bank/phase-1-pggraph-api-load.md).
+
+The runner keeps tokens and passwords inside staging. Stop the daemon and
+remove the scratch directory and staging `.env` after collecting the results.
+
+## JWT session and timeout replay
+
+After preparing the API load fixture on fresh staging, verify password rotation
+and then run the three 10-user phases. Run the timeout probe after the matrix.
+It creates another dataset for the replay check.
+
+```sh
+docker exec mcom-pggraph-poc-dind docker cp /poc/hardening/jwt-session-smoke.py mcom-pggraph-poc-cognee-1-1:/tmp/jwt-session-smoke.py
+docker exec mcom-pggraph-poc-dind docker exec mcom-pggraph-poc-cognee-1-1 python /tmp/jwt-session-smoke.py
+work=$(mktemp -d)
+python3 poc/postgres-graph/hardening/run-api-load.py "$work" --users 10
+docker exec mcom-pggraph-poc-dind docker cp /poc/hardening/remember-timeout-smoke.py mcom-pggraph-poc-cognee-1-1:/tmp/remember-timeout-smoke.py
+docker exec mcom-pggraph-poc-dind docker exec mcom-pggraph-poc-cognee-1-1 python /tmp/remember-timeout-smoke.py
+```
+
+On a write timeout, keep the request ID, exact text and dataset. Poll for
+processing completion and recall the request's unique marker. Use the existing
+item once confirmed. Keep an unresolved write pending for reconciliation. The
+probe replays the same text after confirmation to check physical item, graph
+and chunk identities. Concurrent replays before the first write settles remain
+outside this test. [Results](../../memory-bank/phase-1-pggraph-jwt-retry.md)

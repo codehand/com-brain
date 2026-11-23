@@ -55,6 +55,44 @@ patch(
 )
 
 patch(
+    "modules/users/authentication/password_bound_jwt_strategy.py",
+    "7809102efafe16d279bc12bf903816049d7992120ed355b4a60f6fa7d1843444",
+    [
+        (
+            "from fastapi_users.authentication import JWTStrategy\n",
+            "from fastapi_users.authentication import JWTStrategy\n"
+            "from fastapi_users.db import SQLAlchemyUserDatabase\n",
+        ),
+        (
+            "from cognee.shared.logging_utils import get_logger\n",
+            "from cognee.infrastructure.databases.relational import get_relational_engine\n"
+            "from cognee.modules.users.models.User import User\n"
+            "from cognee.shared.logging_utils import get_logger\n",
+        ),
+        (
+            """        try:
+            user = await user_manager.get(user_manager.parse_id(user_id))
+        except (exceptions.UserNotExists, exceptions.InvalidID):
+            return None
+""",
+            """        try:
+            parsed_id = user_manager.parse_id(user_id)
+        except exceptions.InvalidID:
+            return None
+
+        # The request-scoped user_db would hold this read transaction across
+        # the route, including later ACL queries and model calls. Close the
+        # lookup session before handing the authenticated user to the route.
+        async with get_relational_engine().get_async_session() as session:
+            user = await SQLAlchemyUserDatabase(session, User).get(parsed_id)
+            if user is None:
+                return None
+""",
+        ),
+    ],
+)
+
+patch(
     "modules/graph/methods/get_formatted_graph_data.py",
     "c652b8922d6ad3a10442303680d6168d4fb5e87cf21ab2898537c3057743a262",
     [

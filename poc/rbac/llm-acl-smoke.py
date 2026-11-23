@@ -43,7 +43,7 @@ def call(base, method, path, token=None, payload=None, form=None, timeout=90):
         return error.code, raw
 
 
-def remember(base, token, dataset_id, text):
+def remember(base, token, dataset_id, text, timeout=1200):
     boundary = "rbac-acl-" + uuid.uuid4().hex
     fields = {
         "datasetId": dataset_id,
@@ -67,7 +67,7 @@ def remember(base, token, dataset_id, text):
         headers={"Authorization": f"Bearer {token}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=1200) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             return response.status, json.load(response)
     except urllib.error.HTTPError as error:
         raw = error.read().decode()
