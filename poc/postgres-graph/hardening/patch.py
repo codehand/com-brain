@@ -10,10 +10,13 @@ ROOT = Path("/app/cognee")
 profiling = os.environ.get("PGGRAPH_REMEMBER_PROFILE") == "1"
 coordinated = os.environ.get("PGGRAPH_COGNIFY_COORDINATION") == "1"
 fenced = os.environ.get("PGGRAPH_ROLLBACK_FENCING") == "1"
+sigkill_recovery = os.environ.get("PGGRAPH_SIGKILL_RECOVERY") == "1"
 if coordinated and not profiling:
     raise RuntimeError("Build with the timing probes when testing cognify coordination")
 if fenced and not coordinated:
     raise RuntimeError("Build with coordination when testing rollback fencing")
+if sigkill_recovery and not fenced:
+    raise RuntimeError("Build with rollback fencing when testing SIGKILL recovery")
 
 
 def patch(relative, expected_sha256, changes):
@@ -305,4 +308,28 @@ if fenced:
     ).subquery()
 ''',
         )],
+    )
+
+if sigkill_recovery:
+    patch(
+        "modules/cognify/recovery.py",
+        "afeb1ef0a79e2aae35b75ff5fb4b92ce34b682134885e77da92779e672a7a16f",
+        [
+            (
+                "from cognee.context_global_variables import set_database_global_context_variables\n",
+                "from cognee._cognify_coordination import postgres_lock\n"
+                "from cognee.context_global_variables import set_database_global_context_variables\n",
+            ),
+            (
+                "RECOVERY_POLL_SECONDS = 60\n",
+                "RECOVERY_POLL_SECONDS = int(os.getenv(\"COGNEE_STALE_RUN_RECOVERY_POLL_SECONDS\", \"60\"))\n"
+                "if RECOVERY_POLL_SECONDS < 1:\n"
+                "    raise ValueError(\"COGNEE_STALE_RUN_RECOVERY_POLL_SECONDS must be positive\")\n",
+            ),
+            (
+                "            async with lock:\n                with claim_run_ownership(pipeline_run) as ownership:",
+                "            async with postgres_lock(pipeline_run.dataset_id, fence=True), lock:\n"
+                "                with claim_run_ownership(pipeline_run) as ownership:",
+            ),
+        ],
     )

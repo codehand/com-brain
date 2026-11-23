@@ -4,6 +4,7 @@ USER root
 ARG PGGRAPH_REMEMBER_PROFILE=0
 ARG PGGRAPH_COGNIFY_COORDINATION=0
 ARG PGGRAPH_ROLLBACK_FENCING=0
+ARG PGGRAPH_SIGKILL_RECOVERY=0
 COPY hardening/patch.py /tmp/pggraph-patch.py
 COPY hardening/remember-profile.py /tmp/pggraph-remember-profile.py
 COPY hardening/cognify-coordination.py /tmp/pggraph-cognify-coordination.py

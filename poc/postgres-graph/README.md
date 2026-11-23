@@ -382,8 +382,45 @@ before injecting the fault. Audit records identify the replica, transaction
 and PostgreSQL commit timestamp. The output includes results before replay
 and the original pipeline run statuses. Use `--cut after-graph` or
 `--cut after-vector` and `--case lock-session` or `--case api-kill` to run
-a subset. A missed check returns a nonzero exit even when the data recovers.
+a subset. The runner also checks that no pipeline run from the case remains
+`STARTED`. A missed check returns a nonzero exit even when the data recovers.
 [Results](../../memory-bank/phase-1-pggraph-partial-write-faults.md)
+[SIGKILL verification on the fenced image](../../memory-bank/phase-1-pggraph-sigkill-verification.md)
+
+## Verify bounded SIGKILL recovery
+
+On a fresh disposable daemon, enable PostgreSQL commit timestamps as in the
+partial-write setup, then build the recovery image. The recovery overlay also
+sets `client_connection_check_interval=1s`, a 15 second minimum age and a
+5 second poll interval. Seed the ACL fixture in API 2 using the commands above.
+
+```sh
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.cognify-coordination.yaml \
+  -f hardening/compose.rollback-fencing.yaml -f hardening/compose.sigkill-recovery.yaml \
+  -f hardening/compose.coordinator-fault.yaml build cognee-1
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.cognify-coordination.yaml \
+  -f hardening/compose.rollback-fencing.yaml -f hardening/compose.sigkill-recovery.yaml \
+  -f hardening/compose.coordinator-fault.yaml up -d --no-build --wait
+work=$(mktemp -d)
+MCOM_PGGRAPH_EXPECTED_IMAGE=mcom-pggraph-sigkill-recovery:1.6.7-local \
+  MCOM_PGGRAPH_RECOVERY_WAIT_SECONDS=35 \
+  python3 poc/postgres-graph/hardening/run-coordinator-partial-faults.py \
+  --case api-kill >"$work/sigkill.jsonl"
+MCOM_PGGRAPH_EXPECTED_IMAGE=mcom-pggraph-sigkill-recovery:1.6.7-local \
+  MCOM_PGGRAPH_RECOVERY_WAIT_SECONDS=35 \
+  python3 poc/postgres-graph/hardening/run-coordinator-partial-faults.py \
+  --case lock-session >"$work/lock-control.jsonl"
+```
+
+Both logs must show every `outcome` value as `true`, especially
+`no_unterminated_runs`. The runner checks graph/vector identity and ACL before
+replay, then verifies exact-payload replay preserves IDs. To measure load on
+the same image, restart the APIs with `compose.api-load.yaml` in place of
+`compose.coordinator-fault.yaml`, seed the ACL fixture in API 1 and run the
+commands in [API load test](#api-load-test) with `--users 10`. The load overlay
+recreates the API containers, so create a fresh fixture. [Results](../../memory-bank/phase-1-pggraph-sigkill-recovery-fix.md)
 
 ## Check whether a delayed rollback removes recovered data
 

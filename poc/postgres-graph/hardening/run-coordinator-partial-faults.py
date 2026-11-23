@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import runpy
 import secrets
@@ -32,6 +33,20 @@ def pipeline_runs(dataset, since):
         f"WHERE dataset_id='{dataset}' AND created_at >= '{since}' AND pipeline_name IS NOT NULL "
         "ORDER BY created_at, id"
     )
+
+
+def wait_for_terminal_runs(dataset, since):
+    wait_seconds = float(os.environ.get("MCOM_PGGRAPH_RECOVERY_WAIT_SECONDS", "0"))
+    if wait_seconds < 0:
+        raise ValueError("MCOM_PGGRAPH_RECOVERY_WAIT_SECONDS must be nonnegative")
+    deadline = monotonic() + wait_seconds
+    while True:
+        runs = pipeline_runs(dataset, since)
+        latest = {run["pipeline_run_id"]: run for run in runs}
+        unfinished = [run for run in latest.values() if run["status"] == STARTED]
+        if not unfinished or monotonic() >= deadline:
+            return runs, unfinished
+        sleep(0.5)
 
 
 def verify_cut(dataset, cut, markers, payloads, commits, since):
@@ -164,12 +179,16 @@ def run_case(dataset, cut, case):
     probe.emit("case", {"cut": cut, "fault": case, "markers": markers, "baseline_items": len(before["data_ids"])})
     with probe.mutation_audit(dataset, tag, cut) as read_audit:
         evidence, (leader, follower) = inject(dataset, cut, case, markers, payloads, read_audit, since)
+        probe.wait_api1()
+        wait_started = monotonic()
+        runs, unterminated_runs = wait_for_terminal_runs(dataset, since)
+        recovery_waited_s = round(monotonic() - wait_started, 3)
         commits = read_audit(since, evidence["handoff_at"])
-    probe.wait_api1()
     storage, api = settled(dataset, markers, payloads)
     checks = probe.verify_data(before, storage, api)
     probe.emit("before_retry", {"storage": storage, "api": api, "checks": checks,
-                               "pipeline_runs": pipeline_runs(dataset, since)})
+                               "pipeline_runs": runs, "unterminated_runs": unterminated_runs,
+                               "recovery_waited_s": recovery_waited_s})
     audit_rows = [row for rows in commits.values() for row in rows]
     audit_attributed = all(row["app"] in (probe.LEADER_APP, APP2) and row["committed_at"] for row in audit_rows)
     old_commits = [row for row in audit_rows if row["app"] == probe.LEADER_APP and row["after_handoff"]]
@@ -188,6 +207,7 @@ def run_case(dataset, cut, case):
     follower_completed = follower.get("http") == 200 and follower.get("status") == "completed"
     outcome = {"leader_confirmed_stopped": interrupted, "follower_completed": follower_completed,
                "no_remaining_old_work": old_work == "0", "audit_attributed": audit_attributed,
+               "no_unterminated_runs": not unterminated_runs,
                "follower_committed_after_handoff": follower_committed,
                "no_old_upserts_after_handoff": all(row["operation"] == "DELETE" for row in old_commits),
                "no_old_commits_after_follower_commit": first_follower_commit is not None

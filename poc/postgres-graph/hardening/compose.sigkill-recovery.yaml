@@ -1,0 +1,24 @@
+# Stage bounded recovery of abandoned runs behind the dataset coordinator.
+x-recovery-image: &recovery-image
+  image: mcom-pggraph-sigkill-recovery:1.6.7-local
+  build:
+    args:
+      PGGRAPH_SIGKILL_RECOVERY: "1"
+  environment:
+    COGNEE_STALE_RUN_RECOVERY_MIN_AGE_SECONDS: "15"
+    COGNEE_STALE_RUN_RECOVERY_POLL_SECONDS: "5"
+
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - max_connections=100
+      - -c
+      - statement_timeout=30000
+      - -c
+      - log_lock_waits=on
+      - -c
+      - client_connection_check_interval=1s
+  cognee-1: *recovery-image
+  cognee-2: *recovery-image
