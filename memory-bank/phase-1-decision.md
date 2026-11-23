@@ -20,3 +20,5 @@ Các ca ACL và restore chứng minh đường dữ liệu có thể hoạt đ�
 3. Chỉ khi ứng viên mới qua các ngưỡng bảo mật, dữ liệu và vận hành mới bắt đầu Giai đoạn 2 (user/role/UI), rồi Giai đoạn 3 (MCP theo user) và cutover ở Giai đoạn 4.
 
 Ưu tiên OSS và phạm vi chỉ máy này vẫn giữ nguyên. Việc chọn ứng viên thay thế là công việc kế tiếp, chưa được chứng minh trong PoC này.
+
+**Cập nhật tiêu chí disk 2026-11-22:** [PoC backend kế tiếp](./phase-1-backend-survey.md) dùng reserve tuyệt đối thay cho tỷ lệ 20% để phù hợp dung lượng máy local. Bảng kết quả của PoC cũ ở trên không bị sửa hồi tố. Quyết định không chuyển `neo4j_community` hiện tại sang production vẫn giữ nguyên vì các lỗi churn và quyền Docker socket độc lập với ngưỡng disk.

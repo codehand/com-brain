@@ -1,0 +1,130 @@
+name: mcom-pggraph-poc
+
+x-cognee-env: &cognee-env
+  ENV: prod
+  ENABLE_BACKEND_ACCESS_CONTROL: "true"
+  REQUIRE_AUTHENTICATION: "true"
+  DB_PROVIDER: postgres
+  DB_HOST: 127.0.0.1
+  DB_PORT: "5432"
+  DB_NAME: cognee
+  DB_USERNAME: cognee
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?Run ./init.sh first}
+  VECTOR_DB_PROVIDER: pgvector
+  VECTOR_DB_HOST: 127.0.0.1
+  VECTOR_DB_PORT: "5432"
+  VECTOR_DB_NAME: cognee
+  VECTOR_DB_USERNAME: cognee
+  VECTOR_DB_PASSWORD: ${POSTGRES_PASSWORD:?Run ./init.sh first}
+  VECTOR_DATASET_DATABASE_HANDLER: pgvector
+  GRAPH_DATABASE_PROVIDER: postgres_demo
+  GRAPH_DATABASE_HOST: 127.0.0.1
+  GRAPH_DATABASE_PORT: "5432"
+  GRAPH_DATABASE_NAME: cognee
+  GRAPH_DATABASE_USERNAME: cognee
+  GRAPH_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Run ./init.sh first}
+  GRAPH_DATASET_DATABASE_HANDLER: postgres_graph_shared
+  DATABASE_MAX_LRU_CACHE_SIZE: "12"
+  POOL_ARGS: '{"pool_size":2,"max_overflow":2,"pool_timeout":30,"pool_pre_ping":true,"pool_recycle":280}'
+  GRAPH_POOL_ARGS: '{"pool_size":1,"max_overflow":1,"pool_timeout":30,"pool_pre_ping":true,"pool_recycle":280}'
+  VECTOR_POOL_ARGS: '{"pool_size":1,"max_overflow":0,"pool_timeout":30,"pool_pre_ping":true,"pool_recycle":280}'
+  GRAPH_UI_MAX_NODES: "2000"
+  GRAPH_UI_MAX_EDGES: "4000"
+  DATA_ROOT_DIRECTORY: /cognee-storage/data
+  SYSTEM_ROOT_DIRECTORY: /cognee-storage/system
+  HF_HOME: /cognee-storage/cache/huggingface
+  EMBEDDING_PROVIDER: fastembed
+  EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+  EMBEDDING_DIMENSIONS: "384"
+  LLM_PROVIDER: ollama
+  LLM_MODEL: llama3.2:3b
+  LLM_ENDPOINT: http://127.0.0.1:11434
+  LLM_API_KEY: ollama-local-poc
+  DEFAULT_USER_EMAIL: owner@example.com
+  DEFAULT_USER_PASSWORD: ${DEFAULT_USER_PASSWORD:?Run ./init.sh first}
+  FASTAPI_USERS_JWT_SECRET: ${FASTAPI_USERS_JWT_SECRET:?Run ./init.sh first}
+
+x-cognee-base: &cognee-base
+  image: mcom-pggraph-hardening:1.6.7-local
+  build:
+    context: .
+    dockerfile: Dockerfile.hardening
+  network_mode: host
+  environment: *cognee-env
+  volumes:
+    - cognee_storage:/cognee-storage
+
+services:
+  ollama:
+    image: ollama/ollama@sha256:910d0d8107b538fb0894e63163eb195de0cc7aefcbc666dc62d3b18f71124592
+    network_mode: host
+    environment:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 8s
+      retries: 20
+      start_period: 20s
+
+  postgres:
+    image: pgvector/pgvector@sha256:7d0a41464797aeb9862dfdc0bbf1526b82cfd324cdd8036df19e3545f4a9ccb8
+    network_mode: host
+    environment:
+      POSTGRES_USER: cognee
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./init.sh first}
+      POSTGRES_DB: cognee
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    command: ["postgres", "-c", "max_connections=100", "-c", "statement_timeout=30000", "-c", "log_lock_waits=on"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U cognee -d cognee"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  cognee-1:
+    <<: *cognee-base
+    environment:
+      <<: *cognee-env
+      HTTP_PORT: "28000"
+      BIND_ADDRESS: 127.0.0.1
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:28000/health"]
+      interval: 20s
+      timeout: 8s
+      retries: 8
+      start_period: 90s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+
+  cognee-2:
+    <<: *cognee-base
+    environment:
+      <<: *cognee-env
+      HTTP_PORT: "28002"
+      BIND_ADDRESS: 127.0.0.1
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:28002/health"]
+      interval: 20s
+      timeout: 8s
+      retries: 8
+      start_period: 90s
+    depends_on:
+      cognee-1:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+    name: mcom-pggraph-poc-postgres
+  cognee_storage:
+    name: mcom-pggraph-poc-storage
+  ollama_models:
+    name: mcom-pggraph-poc-ollama-models

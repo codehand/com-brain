@@ -1,0 +1,6 @@
+FROM cognee/cognee@sha256:84584eade25cd9526ef4fe8dd550be69fb974fb1083bde9e498da451fad0dfc6
+
+USER root
+COPY hardening/patch.py /tmp/pggraph-patch.py
+RUN python /tmp/pggraph-patch.py && rm /tmp/pggraph-patch.py
+USER cognee

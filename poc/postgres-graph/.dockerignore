@@ -1,0 +1,4 @@
+*
+!Dockerfile.hardening
+!hardening/
+!hardening/patch.py

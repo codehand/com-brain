@@ -8,5 +8,10 @@
 - [Bước 4: dung lượng và độ ổn định](./phase-1-capacity.md): số đo 2/4/10 dataset và lỗi dừng/mở graph.
 - [Bước 5: backup và restore](./phase-1-restore.md): diễn tập trên daemon mới và kiểm chứng hồi quy.
 - [Bước 6: quyết định backend](./phase-1-decision.md): không chuyển PoC `neo4j_community` hiện tại sang production.
+- [Sàng lọc graph backend OSS thay thế](./phase-1-backend-survey.md): ứng viên trong image Cognee, rủi ro và cổng PoC kế tiếp.
+- [PostgreSQL graph: gate tương thích và failover](./phase-1-pggraph-compatibility.md): kết quả staging với hai API, ACL, graph recall và ghi đồng thời.
+- [PostgreSQL graph: dung lượng và restore](./phase-1-pggraph-capacity-restore.md): số đo 2/4/10 dataset, backup lạnh, daemon mới và hồi quy ACL/failover.
+- [PostgreSQL graph: review trước production](./phase-1-pggraph-readiness.md): điểm chặn, bằng chứng source và thứ tự hardening.
+- [PostgreSQL graph: vòng hardening staging](./phase-1-pggraph-hardening.md): image vá cục bộ, migration, pool/lock, graph UI, fault injection và restore.
 
 Các tài liệu này ghi quyết định, kế hoạch và kết quả kiểm kê. Chưa có thay đổi nào cho cấu hình xác thực hoặc phân quyền của stack đang chạy.

@@ -30,6 +30,8 @@ Chứng minh `neo4j_community` đáp ứng truy vấn memory có nội dung, ph�
 - **Vận hành:** không OOM/restart ngoài chủ ý ở mốc 2, 4, 10 dataset. Khi cùng production chạy trên Docker daemon khoảng 20 GiB, tải thử nghiệm không vượt 80% RAM Docker kéo dài; sau tạo dataset và một backup vẫn còn ít nhất 20% dung lượng filesystem host. Đây là ngưỡng review ban đầu, sẽ điều chỉnh theo số đo thực tế.
 - **Quyền Docker:** đường cấp Docker socket cho API phải có quyết định vận hành rõ ràng. Nếu không thể chấp nhận API quyền root/Docker socket hoặc không giới hạn được phạm vi, `neo4j_community` không qua cổng production dù bài test ACL đạt.
 
+Mốc 20% ở trên là tiêu chí **đã áp dụng cho PoC `neo4j_community`**, nên báo cáo Bước 4/6 giữ nguyên kết quả lịch sử. Với backend thay thế trên cùng máy, [kế hoạch sàng lọc mới](./phase-1-backend-survey.md) dùng reserve tuyệt đối 50 GiB và preflight theo dung lượng restore dự kiến.
+
 ## Nếu bài thử không đạt
 
 - Model nhỏ tạo graph lỗi: thử model OSS lớn hơn trong staging sau khi đo RAM; ghi rõ model và lỗi. Nếu không có model chạy ổn trong giới hạn máy, báo cổng LLM riêng thay vì kết luận backend graph hỏng.
