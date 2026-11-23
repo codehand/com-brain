@@ -326,3 +326,30 @@ Add `--verify-write-readiness` to the load command on fresh staging to confirm
 each write immediately through graph recall on the other API. Each write in
 the phase JSON then records an observed time from submission to confirmation.
 [Results](../../memory-bank/phase-1-pggraph-cognify-coordination.md)
+
+## Check coordinator handoff after an interrupted write
+
+Use the coordinated image above on a fresh disposable daemon. Wait for both
+APIs and seed the ACL fixture **inside API 2**, where the HTTP clients stay
+alive during the test. Run the probe from the host.
+
+```sh
+docker exec mcom-pggraph-poc-dind docker cp /smoke/llm-acl-smoke.py mcom-pggraph-poc-cognee-2-1:/tmp/llm-acl-smoke.py
+docker exec mcom-pggraph-poc-dind docker exec -e RBAC_RESTORE_FIXTURE_ONLY=1 \
+  -e RBAC_RESTORE_FIXTURE_OUT=/tmp/rbac-restore-fixture.json \
+  mcom-pggraph-poc-cognee-2-1 python /tmp/llm-acl-smoke.py
+work=$(mktemp -d)
+python3 poc/postgres-graph/hardening/run-coordinator-faults.py >"$work/handoff.jsonl"
+docker exec mcom-pggraph-poc-dind docker cp /smoke/verify-restore.py mcom-pggraph-poc-cognee-2-1:/tmp/verify-restore.py
+docker exec mcom-pggraph-poc-dind docker exec mcom-pggraph-poc-cognee-2-1 \
+  python /tmp/verify-restore.py /tmp/rbac-restore-fixture.json
+```
+
+The runner tests termination of the PostgreSQL session holding the dataset's
+coordinator lock and then a SIGKILL of API 1. Use `--case lock-session` or
+`--case api-kill` for one fault. PostgreSQL samples show the lock handoff and
+both graph waiters. Temporary triggers record committed graph and vector
+mutations. The runner checks the data item, graph chunk and vector chunk IDs
+before replaying the reconciled API 1 write through API 2. It exits nonzero
+when a check fails. Inspect the JSONL for the individual checks.
+[Results](../../memory-bank/phase-1-pggraph-cognify-faults.md)

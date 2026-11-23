@@ -13,5 +13,6 @@
 - [PostgreSQL graph: dung lượng và restore](./phase-1-pggraph-capacity-restore.md): số đo 2/4/10 dataset, backup lạnh, daemon mới và hồi quy ACL/failover.
 - [PostgreSQL graph: review trước production](./phase-1-pggraph-readiness.md): điểm chặn, bằng chứng source và thứ tự hardening.
 - [PostgreSQL graph: vòng hardening staging](./phase-1-pggraph-hardening.md): image vá cục bộ, migration, pool/lock, graph UI, fault injection và restore.
+- [PostgreSQL graph: tiếp quản khi cognify gián đoạn](./phase-1-pggraph-cognify-faults.md): phục hồi dữ liệu, phiên graph còn chờ sau SIGKILL và thử phát hiện kết nối đã mất.
 
 Các tài liệu này ghi quyết định, kế hoạch và kết quả kiểm kê. Chưa có thay đổi nào cho cấu hình xác thực hoặc phân quyền của stack đang chạy.
