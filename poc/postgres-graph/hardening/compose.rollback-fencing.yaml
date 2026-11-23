@@ -1,0 +1,10 @@
+# Apply the rollback and foreground text receipt fixes to the disposable APIs.
+x-fenced-image: &fenced-image
+  image: mcom-pggraph-rollback-fencing:1.6.7-local
+  build:
+    args:
+      PGGRAPH_ROLLBACK_FENCING: "1"
+
+services:
+  cognee-1: *fenced-image
+  cognee-2: *fenced-image

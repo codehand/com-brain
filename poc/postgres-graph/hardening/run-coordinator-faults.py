@@ -5,6 +5,7 @@ import argparse
 from contextlib import contextmanager
 from hashlib import md5, sha256
 import json
+import os
 import secrets
 import subprocess
 from time import monotonic, sleep
@@ -368,8 +369,9 @@ def run_case(case, dataset):
 
 
 def setup_client():
-    assert run("inspect", "--format", "{{.Config.Image}}", API1) == "mcom-pggraph-cognify-coordination:1.6.7-local"
-    assert run("inspect", "--format", "{{.Config.Image}}", API2) == "mcom-pggraph-cognify-coordination:1.6.7-local"
+    expected_image = os.environ.get("MCOM_PGGRAPH_EXPECTED_IMAGE", "mcom-pggraph-cognify-coordination:1.6.7-local")
+    assert run("inspect", "--format", "{{.Config.Image}}", API1) == expected_image
+    assert run("inspect", "--format", "{{.Config.Image}}", API2) == expected_image
     run("cp", "/smoke/llm-acl-smoke.py", f"{API2}:/tmp/llm-acl-smoke.py")
     run("cp", "/poc/hardening/coordinator-fault-client.py", f"{API2}:/tmp/coordinator-fault-client.py")
     return UUID(client("dataset"))

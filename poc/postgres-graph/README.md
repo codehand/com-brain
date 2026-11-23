@@ -408,3 +408,33 @@ stamps and recall. A failed gate exits nonzero. `--replay` runs one ordinary
 exact-payload retry after the failed state has been recorded and both writes
 have stopped.
 [Results](../../memory-bank/phase-1-pggraph-delayed-rollback.md)
+
+## Verify rollback fencing and the foreground write receipt
+
+Use a fresh disposable daemon and enable commit timestamps as in the partial
+write setup. Build and start both APIs with the fenced image and fault probes:
+
+```sh
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.cognify-coordination.yaml \
+  -f hardening/compose.rollback-fencing.yaml \
+  -f hardening/compose.coordinator-fault.yaml -f hardening/compose.rollback-fault.yaml \
+  build cognee-1
+docker exec -w /poc mcom-pggraph-poc-dind docker compose \
+  -f compose.yaml -f hardening/compose.cognify-coordination.yaml \
+  -f hardening/compose.rollback-fencing.yaml \
+  -f hardening/compose.coordinator-fault.yaml -f hardening/compose.rollback-fault.yaml \
+  up -d --no-build --wait
+docker exec mcom-pggraph-poc-dind docker cp /smoke/llm-acl-smoke.py mcom-pggraph-poc-cognee-2-1:/tmp/llm-acl-smoke.py
+docker exec mcom-pggraph-poc-dind docker exec -e RBAC_RESTORE_FIXTURE_ONLY=1 \
+  -e RBAC_RESTORE_FIXTURE_OUT=/tmp/rbac-restore-fixture.json \
+  mcom-pggraph-poc-cognee-2-1 python /tmp/llm-acl-smoke.py
+work=$(mktemp -d)
+MCOM_PGGRAPH_EXPECTED_IMAGE=mcom-pggraph-rollback-fencing:1.6.7-local \
+  python3 poc/postgres-graph/hardening/run-coordinator-rollback-fault.py >"$work/fenced-rollback.jsonl"
+```
+
+The runner must exit zero with every `outcome` check true. Reuse its expected
+image setting for the partial-write runner. The foreground receipt only covers
+plain `raw_data` text in this staging image; a missing graph or vector chunk
+returns HTTP 409 instead of a completed receipt. [Verification results](../../memory-bank/phase-1-pggraph-rollback-fencing.md)

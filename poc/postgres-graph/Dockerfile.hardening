@@ -3,8 +3,11 @@ FROM cognee/cognee@sha256:84584eade25cd9526ef4fe8dd550be69fb974fb1083bde9e498da4
 USER root
 ARG PGGRAPH_REMEMBER_PROFILE=0
 ARG PGGRAPH_COGNIFY_COORDINATION=0
+ARG PGGRAPH_ROLLBACK_FENCING=0
 COPY hardening/patch.py /tmp/pggraph-patch.py
 COPY hardening/remember-profile.py /tmp/pggraph-remember-profile.py
 COPY hardening/cognify-coordination.py /tmp/pggraph-cognify-coordination.py
-RUN python /tmp/pggraph-patch.py && rm /tmp/pggraph-patch.py /tmp/pggraph-remember-profile.py /tmp/pggraph-cognify-coordination.py
+COPY hardening/remember-verification.py /tmp/pggraph-remember-verification.py
+RUN python /tmp/pggraph-patch.py && rm /tmp/pggraph-patch.py /tmp/pggraph-remember-profile.py \
+    /tmp/pggraph-cognify-coordination.py /tmp/pggraph-remember-verification.py
 USER cognee

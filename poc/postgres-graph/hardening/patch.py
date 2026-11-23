@@ -7,6 +7,13 @@ from shutil import copyfile
 
 
 ROOT = Path("/app/cognee")
+profiling = os.environ.get("PGGRAPH_REMEMBER_PROFILE") == "1"
+coordinated = os.environ.get("PGGRAPH_COGNIFY_COORDINATION") == "1"
+fenced = os.environ.get("PGGRAPH_ROLLBACK_FENCING") == "1"
+if coordinated and not profiling:
+    raise RuntimeError("Build with the timing probes when testing cognify coordination")
+if fenced and not coordinated:
+    raise RuntimeError("Build with coordination when testing rollback fencing")
 
 
 def patch(relative, expected_sha256, changes):
@@ -44,7 +51,15 @@ patch(
             'text("SELECT pg_advisory_xact_lock(:key)")',
             'text("SELECT pg_advisory_xact_lock(hashtext(current_schema()), :key)")',
         ),
-    ],
+    ] + ([
+        (
+            "            await _lock_graph_writes(session)\n            yield session",
+            "            from cognee._cognify_coordination import guard_rollback_write\n\n"
+            "            await _lock_graph_writes(session)\n"
+            "            await guard_rollback_write(session)\n"
+            "            yield session",
+        ),
+    ] if fenced else []),
 )
 
 patch(
@@ -119,11 +134,6 @@ patch(
     ],
 )
 
-profiling = os.environ.get("PGGRAPH_REMEMBER_PROFILE") == "1"
-coordinated = os.environ.get("PGGRAPH_COGNIFY_COORDINATION") == "1"
-if coordinated and not profiling:
-    raise RuntimeError("Build with the timing probes when testing cognify coordination")
-
 if profiling:
     copyfile("/tmp/pggraph-remember-profile.py", ROOT / "_remember_profile.py")
     if coordinated:
@@ -135,7 +145,20 @@ if profiling:
             "            result = await cognee_remember(\n                # For code,",
             "            from cognee._remember_profile import measure_remember\n\n"
             "            result = await measure_remember(\n                raw_items, cognee_remember,\n                # For code,",
-        )],
+        )] + ([
+            (
+                "        if content_type != \"code\":\n            data = [*(data or []), *raw_items] or None",
+                "        verify_pggraph_text = bool(raw_items and not data and not content_type\n"
+                "                                   and not session_id and not run_in_background)\n"
+                "        if content_type != \"code\":\n            data = [*(data or []), *raw_items] or None",
+            ),
+            (
+                "                raise_on_error=False,\n            )",
+                "                raise_on_error=False,\n"
+                "                _verify_pggraph_text=verify_pggraph_text,\n"
+                "            )",
+            ),
+        ] if fenced else []),
     )
     patch(
         "api/v1/remember/remember.py",
@@ -144,14 +167,41 @@ if profiling:
             (
                 "        async def _run():\n            await add(\n",
                 "        async def _run():\n            from cognee._remember_profile import measure\n\n"
-                "            await measure(\n                \"add\", add,\n",
+                + ("            add_result = await measure(\n" if fenced else "            await measure(\n")
+                + "                \"add\", add,\n",
             ),
             (
                 "                cognify_result = await cognify(\n                    datasets=datasets_arg,",
                 "                cognify_result = await measure(\n                    \"cognify\", cognify,\n"
                 "                    datasets=datasets_arg,",
             ),
-        ],
+        ] + ([
+            (
+                "    raise_on_error: bool = True,\n    **kwargs: Unpack[RememberKwargs],",
+                "    raise_on_error: bool = True,\n"
+                "    _verify_pggraph_text: bool = False,\n"
+                "    **kwargs: Unpack[RememberKwargs],",
+            ),
+            (
+                "            span=span,\n            raise_on_error=raise_on_error,\n            **kwargs,",
+                "            span=span,\n            raise_on_error=raise_on_error,\n"
+                "            _verify_pggraph_text=_verify_pggraph_text,\n            **kwargs,",
+            ),
+            (
+                "    span,\n    raise_on_error: bool = True,\n    **kwargs,",
+                "    span,\n    raise_on_error: bool = True,\n"
+                "    _verify_pggraph_text: bool = False,\n    **kwargs,",
+            ),
+            (
+                "            result._resolve(cognify_result)\n",
+                "            result._resolve(cognify_result)\n"
+                "            if _verify_pggraph_text and result.status == \"completed\":\n"
+                "                from cognee._cognify_coordination import postgres_lock\n"
+                "                from cognee._remember_verification import verify_text_completion\n\n"
+                "                async with postgres_lock(add_result.dataset_id, fence=True):\n"
+                "                    await verify_text_completion(add_result, os.environ[\"DB_NAME\"])\n",
+            ),
+        ] if fenced else []),
     )
     patch(
         "modules/pipelines/operations/pipeline.py",
@@ -173,10 +223,86 @@ if profiling:
              + ("from cognee._cognify_coordination import coordinate_cognify\n" if coordinated else "")
              + "from cognee.infrastructure.locks import get_dataset_lock, held_datasets\n"),
             ("                await get_dataset_lock(dataset.id),",
-             ("                coordinate_cognify(dataset.id),\n" if coordinated else "")
+                ("                coordinate_cognify(dataset.id, fence=True),\n" if fenced else
+                 "                coordinate_cognify(dataset.id),\n" if coordinated else "")
              + "                measure_lock(await get_dataset_lock(dataset.id)),"),
             ("                indexed = await _run_indexing(indexing_tasks, {**run_params, \"data\": selected})",
              "                indexed = await measure(\n                    \"indexing\", _run_indexing, "
              "indexing_tasks, {**run_params, \"data\": selected}\n                )"),
         ],
+    )
+
+if fenced:
+    copyfile("/tmp/pggraph-remember-verification.py", ROOT / "_remember_verification.py")
+    patch(
+        "modules/cognify/rollback.py",
+        "def4ec146f3801f9f4215170ae0cae5b7e7b27746c7abceb056cf008a4fce328",
+        [
+            ("from cognee.context_global_variables import multi_user_support_possible\n",
+             "from cognee._cognify_coordination import fence_rollback, guard_rollback_write\n"
+             "from cognee.context_global_variables import multi_user_support_possible\n"),
+            ("async def cognify_rollback_handler(", "@fence_rollback\nasync def cognify_rollback_handler("),
+            ("            async with db_engine.get_async_session() as session:\n                await _reset_pipeline_status(",
+             "            async with db_engine.get_async_session() as session:\n"
+             "                await guard_rollback_write(session)\n"
+             "                await _reset_pipeline_status("),
+            ("    async with db_engine.get_async_session() as session:\n        if target_nodes:",
+             "    async with db_engine.get_async_session() as session:\n"
+             "        await guard_rollback_write(session)\n"
+             "        if target_nodes:"),
+        ],
+    )
+    patch(
+        "infrastructure/databases/vector/pgvector/PGVectorAdapter.py",
+        "3198f76cd0b905dfe3613754433482ba1c641471109b7cfb66a8116430bb9ef8",
+        [
+            ("            async with self.get_async_session() as session:\n                results = None",
+             "            from cognee._cognify_coordination import guard_rollback_write\n\n"
+             "            async with self.get_async_session() as session:\n"
+             "                await guard_rollback_write(session)\n"
+             "                results = None"),
+            ("            target_rows = await session.execute(select_targets_sql, bind_params)",
+             "            from cognee._cognify_coordination import guard_rollback_write\n\n"
+             "            await guard_rollback_write(session)\n"
+             "            target_rows = await session.execute(select_targets_sql, bind_params)"),
+        ],
+    )
+    patch(
+        "modules/pipelines/methods/get_pipeline_run_by_dataset.py",
+        "d40cbfedadf7b4b03dda0ea5eb13018f8709a28c6d9f2ac38d78f1949b8fc77f",
+        [(
+            '''    query = select(
+        PipelineRun,
+        func.row_number()
+        .over(
+            partition_by=PipelineRun.dataset_id,
+            order_by=PipelineRun.created_at.desc(),
+        )
+        .label("rn"),
+    ).filter(PipelineRun.pipeline_name == pipeline_name)
+    if dataset_ids is not None:
+        query = query.filter(PipelineRun.dataset_id.in_(dataset_ids))
+    ranked_runs = query.subquery()
+''',
+            '''    events = select(
+        PipelineRun,
+        func.min(PipelineRun.created_at).over(
+            partition_by=(PipelineRun.dataset_id, func.coalesce(PipelineRun.pipeline_run_id, PipelineRun.id)),
+        ).label("run_started"),
+    ).filter(PipelineRun.pipeline_name == pipeline_name)
+    if dataset_ids is not None:
+        events = events.filter(PipelineRun.dataset_id.in_(dataset_ids))
+    lifecycle = events.subquery()
+    run = aliased(PipelineRun, lifecycle)
+    # A late terminal event for a superseded run must not replace the
+    # dataset's newer run. Within the chosen run, retain its latest event.
+    ranked_runs = select(
+        run,
+        func.row_number().over(
+            partition_by=run.dataset_id,
+            order_by=(lifecycle.c.run_started.desc(), run.created_at.desc(), run.id.desc()),
+        ).label("rn"),
+    ).subquery()
+''',
+        )],
     )
