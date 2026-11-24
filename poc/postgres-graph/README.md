@@ -67,6 +67,16 @@ The [result](../../memory-bank/phase-2-identity-staging.md) covers API
 identity and ACL only. Each run leaves fake fixture data in the disposable
 daemon; use a fresh daemon for load baselines.
 
+To create the empty `example-backend-server-v1-memory-5dcec5f9` dataset and
+three real staging login accounts, use
+[`provision-example-staging.py`](./provision-example-staging.py) on a DIND
+daemon where `mofy-team` does not already exist. The script writes passwords
+to a mode `0600` file inside API 1 and prints only account emails and IDs.
+Move that file to a private location outside Git before removing the temporary
+copy. It refuses to overwrite an existing credentials file or reuse a tenant.
+The current provisioned account details are in the
+[staging report](../../memory-bank/phase-2-identity-staging.md).
+
 ## Cold backup and restore gate
 
 The [bundle script](./backup-bundle.py) is for this disposable PoC only. Run

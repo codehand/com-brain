@@ -46,3 +46,25 @@ Kết quả xác nhận đường API/ACL với user giả trong staging, chưa 
 hoặc chuyển dữ liệu. Script tạo fixture giả mới ở mỗi lần chạy trong daemon
 thử nghiệm; không dùng daemon này làm baseline tải sạch. Tiếp theo kiểm UI
 với credential riêng, rồi MCP per-user; production vẫn **NO-GO**.
+
+## Tài khoản mẫu cho `example-backend-server-v1`
+
+Theo yêu cầu ngày 2026-11-24, đã tạo tenant staging `mofy-team` với ID
+`42b58469-0419-4ee9-931c-80be11bb73ee` và dataset **trống** tên
+`example-backend-server-v1-memory-5dcec5f9`, ID
+`5c137d48-d3b2-5137-8c8f-b5d3473a6f0d`. Dataset production cùng tên có
+UUID khác và không bị sửa hoặc sao chép dữ liệu. Script
+[`provision-example-staging.py`](../poc/postgres-graph/provision-example-staging.py)
+đã tạo ba user có role riêng:
+
+| Role | Email staging |
+| --- | --- |
+| Owner | `example-v1-owner-9ef65515@example.com` |
+| Editor | `example-v1-editor-9ef65515@example.com` |
+| Reader | `example-v1-reader-9ef65515@example.com` |
+
+Login và đọc số item `0` của dataset qua cả hai API đã đạt cho cả ba user.
+Mật khẩu riêng được lưu ngoài Git ở
+`/Users/mofy/.config/m-com-brain/staging-example-backend-server-v1-accounts.json`
+với quyền file `0600`; bản tạm trong API container đã xóa. UI staging chưa
+được dựng, nên các tài khoản này hiện chỉ được kiểm qua API.
