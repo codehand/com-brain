@@ -1,0 +1,37 @@
+openapi: 3.0.3
+info:
+  title: Coding proxy Responses timeout probe
+  version: 1.0.0
+  description: Minimal local stand-in for testing the Cognee client's deadline.
+servers:
+  - url: http://host.docker.internal:4019
+paths:
+  /responses:
+    post:
+      summary: Create a model response
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Minimal plain response for timeout probing only
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  object:
+                    type: string
+                  output:
+                    type: array
+                    items:
+                      type: object
+              example:
+                id: resp_timeout_probe
+                object: response
+                output: []

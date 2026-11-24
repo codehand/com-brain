@@ -21,5 +21,8 @@
 - [PostgreSQL graph: sửa phục hồi sau SIGKILL](./phase-1-pggraph-sigkill-recovery-fix.md): recovery giữ khóa dataset, đóng run cũ và kiểm chứng fault cùng tải trên image mới.
 - [PostgreSQL graph: sửa reporter timing tải](./phase-1-pggraph-profile-reporter.md): hỗ trợ pha duy trì nhiều write và kiểm tra khóa theo từng dataset.
 - [PostgreSQL graph: thử coding proxy Responses](./phase-1-pggraph-cpw-responses.md): ba lượt tải 10 người, fault trên image proxy và production gate.
+- [PostgreSQL graph: kế hoạch đóng gate](./phase-1-pggraph-execution-plan.md): thứ tự sửa deadline, kiểm chứng, quyết định backend và chuẩn bị danh tính/MCP.
+- [PostgreSQL graph: gate sau deadline proxy](./phase-1-pggraph-cpw-deadline-gate.md): mô phỏng lỗi, ba lượt tải và ma trận fault trên image mới.
+- [PostgreSQL graph: đề xuất quyết định backend](./phase-1-pggraph-backend-decision.md): contract tìm kiếm, trách nhiệm duy trì adapter và điều kiện mở Giai đoạn 2.
 
 Các tài liệu này ghi quyết định, kế hoạch và kết quả kiểm kê. Chưa có thay đổi nào cho cấu hình xác thực hoặc phân quyền của stack đang chạy.

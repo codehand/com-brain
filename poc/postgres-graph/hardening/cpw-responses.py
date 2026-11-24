@@ -1,24 +1,22 @@
 """Use the local coding proxy's OpenAI Responses route in staging."""
 
-import logging
+import asyncio
+import os
 from typing import Any
 
+import httpx
 import instructor
 from openai import AsyncOpenAI
 from pydantic import BaseModel
-from tenacity import before_sleep_log, retry, wait_exponential_jitter
 
 from cognee.infrastructure.llm.exceptions import raise_if_budget_exhausted
-from cognee.infrastructure.llm.retry_config import llm_retry_condition, llm_retry_stop_condition
 from cognee.infrastructure.llm.structured_output_framework.litellm_instructor.llm.openai.adapter import (
     OpenAIAdapter,
 )
 from cognee.modules.observability.get_observe import get_observe
-from cognee.shared.logging_utils import get_logger
 from cognee.shared.rate_limiting import llm_rate_limiter_context_manager
 
 
-logger = get_logger()
 observe = get_observe()
 
 
@@ -37,8 +35,19 @@ class CPWResponsesAdapter(OpenAIAdapter):
         super().__init__(*args, **kwargs)
         if not self.endpoint:
             raise ValueError("Coding proxy requires LLM_ENDPOINT")
+        self.deadline_seconds = float(os.getenv("PGGRAPH_CPW_DEADLINE_SECONDS", "25"))
+        if not 1 <= self.deadline_seconds <= 60:
+            raise ValueError("PGGRAPH_CPW_DEADLINE_SECONDS must be between 1 and 60")
         self.instructor_mode = instructor.Mode.RESPONSES_TOOLS.value
-        self.responses_client = AsyncOpenAI(api_key=self.api_key, base_url=self.endpoint)
+        # The Cognee retry policy has a 240s minimum. A stalled proxy call
+        # must instead release the per-dataset coordinator before the API's
+        # 150s client and PostgreSQL's 120s statement deadlines.
+        self.responses_client = AsyncOpenAI(
+            api_key=self.api_key,
+            base_url=self.endpoint,
+            timeout=httpx.Timeout(20, connect=5),
+            max_retries=0,
+        )
         self.aclient = instructor.from_openai(
             self.responses_client, mode=instructor.Mode.RESPONSES_TOOLS
         )
@@ -52,28 +61,22 @@ class CPWResponsesAdapter(OpenAIAdapter):
         if "max_tokens" in options:
             options["max_output_tokens"] = options.pop("max_tokens")
         options.setdefault("max_output_tokens", self.max_completion_tokens)
-        async with llm_rate_limiter_context_manager():
-            response = await self.responses_client.responses.create(
-                model=self.model,
-                input=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": text_input},
-                ],
-                store=False,
-                **options,
-            )
+        async with asyncio.timeout(self.deadline_seconds):
+            async with llm_rate_limiter_context_manager():
+                response = await self.responses_client.responses.create(
+                    model=self.model,
+                    input=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": text_input},
+                    ],
+                    store=False,
+                    **options,
+                )
         if not response.output_text:
             raise ValueError("Coding proxy returned no plain-text answer")
         return response.output_text
 
     @observe(as_type="generation")
-    @retry(
-        stop=llm_retry_stop_condition,
-        wait=wait_exponential_jitter(8, 128),
-        retry=llm_retry_condition,
-        before_sleep=before_sleep_log(logger, logging.WARNING),
-        reraise=True,
-    )
     async def acreate_structured_output(
         self, text_input: str, system_prompt: str, response_model: type[BaseModel | str],
         **kwargs: Any,
@@ -87,18 +90,19 @@ class CPWResponsesAdapter(OpenAIAdapter):
             options["max_output_tokens"] = options.pop("max_tokens")
         options.setdefault("max_output_tokens", self.max_completion_tokens)
         try:
-            async with llm_rate_limiter_context_manager():
-                return await self.aclient.chat.completions.create(
-                    model=self.model,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": text_input},
-                    ],
-                    response_model=response_model,
-                    max_retries=self.MAX_RETRIES,
-                    store=False,
-                    **options,
-                )
+            async with asyncio.timeout(self.deadline_seconds):
+                async with llm_rate_limiter_context_manager():
+                    return await self.aclient.chat.completions.create(
+                        model=self.model,
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": text_input},
+                        ],
+                        response_model=response_model,
+                        max_retries=1,
+                        store=False,
+                        **options,
+                    )
         except Exception as error:
             raise_if_budget_exhausted(error)
             raise

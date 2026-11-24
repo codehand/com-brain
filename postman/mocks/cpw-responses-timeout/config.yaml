@@ -1,0 +1,11 @@
+version: 1
+id: 217307c8-374d-46eb-8be3-e509943d9825
+name: Coding proxy Responses timeout probe
+slug: coding-proxy-responses-timeout-p
+protocol: http
+port: 4018
+interceptRequests: true
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true

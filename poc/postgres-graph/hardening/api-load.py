@@ -4,6 +4,7 @@
 import argparse
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import md5
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import secrets
 import sys
 import threading
 import time
+from urllib.parse import urlencode
 from uuid import UUID
 
 import asyncpg
@@ -104,7 +106,7 @@ def phase(args):
         layout = "private" if args.layout == "split" and i in PRIVATE_USERS else "shared"
         dataset = fixture[layout]["id"]
         anchor = fixture[layout]["owner_marker" if layout == "shared" else "marker"]
-        records, writes = [], []
+        records, writes, unknown_writes = [], [], []
         barrier.wait()
         deadline = window["start"] + args.seconds
         if i in WRITERS:
@@ -131,6 +133,9 @@ def phase(args):
                             if confirmed:
                                 write_info["graph_confirmed_s"] = round(records[-1]["end"] - sent_at, 4)
                         writes.append(write_info)
+                    else:
+                        unknown_writes.append({"layout": layout, "marker": marker,
+                                               "payload": f"{marker}: Project color is copper."})
                     iteration += 1
                     if not args.sustained or time.time() + 3 >= deadline:
                         break
@@ -162,7 +167,7 @@ def phase(args):
                 if not args.sustained and time.time() >= deadline and writers_done.is_set():
                     break
                 time.sleep(1.5)
-        return records, writes
+        return records, writes, unknown_writes
 
     with ThreadPoolExecutor(max_workers=args.users) as executor:
         futures = [executor.submit(run_user, i) for i in range(args.users)]
@@ -171,12 +176,13 @@ def phase(args):
         results = [future.result() for future in futures]
     return {
         "start": window["start"], "end": time.time(),
-        "requests": [request for records, _ in results for request in records],
-        "writes": [write for _, writes in results for write in writes],
+        "requests": [request for records, _, _ in results for request in records],
+        "writes": [write for _, writes, _ in results for write in writes],
+        "unknown_writes": [write for _, _, unknown in results for write in unknown],
     }
 
 
-async def storage_markers(fixture):
+async def storage_markers(fixture, candidate_writes):
     options = {"host": os.environ["DB_HOST"], "port": int(os.environ["DB_PORT"]),
                "user": os.environ["DB_USERNAME"], "password": os.environ["DB_PASSWORD"]}
     found = {}
@@ -184,6 +190,9 @@ async def storage_markers(fixture):
     try:
         for layout in ("shared", "private"):
             dataset = UUID(fixture[layout]["id"])
+            hashes = {md5(write["payload"].encode(), usedforsecurity=False).hexdigest(): write["marker"]
+                      for write in candidate_writes if write["layout"] == layout}
+            data = await connection.fetch("SELECT content_hash FROM public.data WHERE dataset_id=$1", dataset)
             schema = "ds_" + dataset.hex
             graph = await connection.fetch(f"SELECT properties::text AS content FROM {schema}.graph_node "
                                            f"UNION ALL SELECT properties::text FROM {schema}.graph_edge")
@@ -194,6 +203,8 @@ async def storage_markers(fixture):
                 await vectors.close()
             found[layout] = {kind: {marker for row in rows for marker in MARKER.findall(row["content"] or "")}
                              for kind, rows in (("graph", graph), ("vector", chunks))}
+            found[layout]["data"] = {hashes[row["content_hash"]] for row in data
+                                     if row["content_hash"] in hashes}
     finally:
         await connection.close()
     return found
@@ -202,8 +213,16 @@ async def storage_markers(fixture):
 def verify_writes(result):
     fixture = json.loads(FIXTURE.read_text())
     owners = json.loads(STATE.read_text())["owners"]
-    markers = {layout: [write["marker"] for write in result["writes"] if write["layout"] == layout]
+    accepted = result["writes"]
+    unknown = result.get("unknown_writes", [])
+    for write in accepted:
+        write.setdefault("payload", f"{write['marker']}: Project color is copper.")
+    candidates = accepted + unknown
+    assert len({write["marker"] for write in candidates}) == len(candidates), "Duplicate write marker"
+    markers = {layout: [write["marker"] for write in accepted if write["layout"] == layout]
                for layout in ("shared", "private")}
+    unknown_markers = {layout: [write["marker"] for write in unknown if write["layout"] == layout]
+                       for layout in ("shared", "private")}
     counts = []
     for base in BASES:
         for layout, group in markers.items():
@@ -222,17 +241,45 @@ def verify_writes(result):
             if group:
                 status, _ = checked_read(base, token, dataset, group[-1], "GRAPH_COMPLETION")
                 assert status == 200, (base, layout, status)
-    storage = asyncio.run(storage_markers(fixture))
+    storage = asyncio.run(storage_markers(fixture, candidates))
     unexpected = []
+    reconciled = []
     for layout, stores in storage.items():
         expected = set(markers[layout])
+        possible = expected | set(unknown_markers[layout])
         for store, actual in stores.items():
-            if expected != actual:
-                unexpected.append({"layout": layout, "store": store, "extra": sorted(actual - expected),
+            if not expected <= actual or not actual <= possible:
+                unexpected.append({"layout": layout, "store": store, "extra": sorted(actual - possible),
                                    "missing": sorted(expected - actual)})
+        for marker in unknown_markers[layout]:
+            present = sorted(store for store, actual in stores.items() if marker in actual)
+            confirmed = present == ["data", "graph", "vector"]
+            if confirmed:
+                for base in BASES:
+                    dataset = fixture[layout]["id"]
+                    path = "/api/v1/datasets/status?" + urlencode({"dataset": dataset})
+                    status, pipeline = call(base, "GET", path, owners[layout], timeout=15)
+                    confirmed &= status == 200 and pipeline.get(dataset) == "DATASET_PROCESSING_COMPLETED"
+                    for kind in ("CHUNKS", "GRAPH_COMPLETION"):
+                        try:
+                            status, _ = checked_read(base, owners[layout], dataset, marker, kind)
+                            confirmed &= status == 200
+                        except (AssertionError, TimeoutError):
+                            confirmed = False
+            reconciled.append({"layout": layout, "marker": marker,
+                               "state": "completed" if confirmed else "unknown",
+                               "stores_at_snapshot": present})
+    expected_counts = {layout: (2 if layout == "shared" else 1)
+                       + len(markers[layout]) + sum(marker in storage[layout]["data"]
+                                                    for marker in unknown_markers[layout])
+                       for layout in markers}
+    for row in counts:
+        row["expected"] = expected_counts[row["layout"]]
     print(json.dumps({"writes_checked_on_both_apis": sum(map(len, markers.values())),
-                      "dataset_item_counts": counts, "storage_differences": unexpected}), flush=True)
-    if unexpected or any(row["actual"] != row["expected"] for row in counts):
+                      "dataset_item_counts": counts, "storage_differences": unexpected,
+                      "unknown_writes": reconciled}), flush=True)
+    if (unexpected or any(row["actual"] != row["expected"] for row in counts)
+            or any(row["state"] == "unknown" for row in reconciled)):
         raise SystemExit("Dataset contents differ from successful write acknowledgements")
 
 

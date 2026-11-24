@@ -6,6 +6,7 @@ x-cpw-image: &cpw-image
       PGGRAPH_CPW_RESPONSES: "1"
   environment:
     PGGRAPH_CPW_RESPONSES: "1"
+    PGGRAPH_CPW_DEADLINE_SECONDS: "25"
     STRUCTURED_OUTPUT_FRAMEWORK: instructor
     LLM_PROVIDER: openai
     LLM_INSTRUCTOR_MODE: responses_tools

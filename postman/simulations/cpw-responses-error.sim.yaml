@@ -1,0 +1,10 @@
+simulation: cpw-responses-error
+routing: path
+mocks:
+  - name: Coding proxy Responses error probe
+    routeKey: cpw
+    path: ../mocks/cpw-responses-timeout/config.yaml
+    scenarios:
+      - overrides:
+          conditions:
+            error: { status_code: 503 }

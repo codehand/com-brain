@@ -125,16 +125,18 @@ def main():
         if 10 in args.users:
             plans.append(("10-sustained", ("--users", "10", "--layout", "split", "--sustained",
                                            "--seconds", str(args.sustained_seconds))))
-    writes, reports = [], {}
+    writes, unknown_writes, reports = [], [], {}
     for name, options in plans:
         if args.verify_write_readiness:
             options += ("--verify-write-readiness",)
         phase_writes, reports[name] = run_phase(args.work, name, *options)
         writes.extend(phase_writes)
+        unknown_writes.extend(json.loads((args.work / f"{name}.json").read_text()).get("unknown_writes", []))
     (args.work / "summary.json").write_text(json.dumps(reports, indent=2))
     result = subprocess.run(("docker", "exec", "-i", DIND, "docker", "exec", "-i", APIS[0],
                              "python", "/tmp/api-load.py", "verify"),
-                            input=json.dumps({"writes": writes}), text=True, timeout=420)
+                            input=json.dumps({"writes": writes, "unknown_writes": unknown_writes}),
+                            text=True, timeout=420)
     return result.returncode or int(not all(report["passed"] for report in reports.values()))
 
 

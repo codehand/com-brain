@@ -440,6 +440,25 @@ endpoint and client key directly. This overlay removes the API's Ollama startup
 dependency and puts the Ollama service behind its optional `ollama` profile;
 the FastEmbed embedding model remains local to Cognee.
 
+The staging adapter sets a 25 second end-to-end deadline per Responses call,
+with a 20 second SDK timeout and no hidden HTTP or instructor retries. It
+does not inherit Cognee's general 240 second retry floor. To repeat a load
+gate, start the APIs with the coordination, rollback fencing, SIGKILL
+recovery, API load and coding proxy overlays in that order. Then run
+`python3 poc/postgres-graph/hardening/run-cpw-sustained.py <new-private-workdir>`
+three times, using a new directory each time. Each invocation creates a new
+ACL fixture, exercises 10 users for 180 seconds, and writes a profile,
+capacity snapshots and a reconciliation report. Failed `remember` requests
+retain their marker, dataset and exact fake payload as `unknown_writes`;
+the verifier checks data, graph, vector and recall before classifying one as
+completed. It does not replay an unknown write.
+
+The local Postman simulations in `postman/simulations/` exercise a slow
+Responses endpoint and HTTP 503 without using a real key. The
+`compose.cpw-hang-probe.yaml` overlay and `cpw-hang-api-smoke.py` are only for
+the isolated slow-endpoint experiment; remove that overlay before real load
+or fault testing.
+
 Keep the SIGKILL recovery, rollback fencing and coordination overlays enabled
 while comparing it with the Ollama measurements. Run the ACL/graph smoke, the
 10-user sustained phase and fault probes before updating the production gate.

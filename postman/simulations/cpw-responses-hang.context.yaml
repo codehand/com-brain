@@ -1,0 +1,23 @@
+purpose:
+  stands_in_for: Coding proxy OpenAI Responses endpoint during a stalled call.
+  unblocks: Verify the staging Cognee adapter releases its call within its own deadline.
+assumptions:
+  - id: stalled-responses-call
+    status: supported
+    claim: A Responses request can remain unanswered longer than Cognee's client deadline.
+    reason: A prior real staging request took 180.1 seconds, far beyond the new 25 second adapter deadline. The local simulation models a 5 second delay for a shorter 2 second deadline probe.
+    verification: On 2026-11-24, an inner Docker curl reached the local mock and received HTTP 200 after 5.007 seconds. The real proxy log from 2026-11-23 recorded a 180.1 second HTTP 200 response.
+    source: memory-bank/phase-1-pggraph-cpw-responses.md; postman/simulations/cpw-responses-hang.sim.yaml
+    updated_at: "2026-11-24"
+  - id: adapter-bounds-delayed-call
+    status: supported
+    claim: The staging adapter bounds plain and structured Responses calls by its configured end-to-end deadline, including provider response wait.
+    reason: Both call paths timed out near the configured 2 seconds against the 5 second delayed local endpoint. This tests the adapter and HTTP transport, not the complete remember pipeline or the real provider's future latency.
+    verification: On 2026-11-24, cpw-deadline-smoke.py in the newly built Cognee image reported plain=2.005 seconds and structured=2.003 seconds. The inner Docker curl confirmed route reachability at 5.007 seconds. The simulated request was cancelled before its latency condition completed, so no completed request event was logged for those two calls.
+    source: poc/postgres-graph/hardening/cpw-deadline-smoke.py; poc/postgres-graph/hardening/cpw-responses.py; local run 2026-11-24
+    updated_at: "2026-11-24"
+fingerprints:
+  - id: cpw-deadline-worktree-2026-11-24
+    date: "2026-11-24"
+    commit: 836f095 (dirty worktree)
+    cli: postman 1.74.0

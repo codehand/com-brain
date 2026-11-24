@@ -1,0 +1,16 @@
+purpose:
+  stands_in_for: Coding proxy OpenAI Responses endpoint returning HTTP 503.
+  unblocks: Verify the staging adapter does not inherit Cognee's 240 second retry window on a provider error.
+assumptions:
+  - id: response-error-fails-fast
+    status: supported
+    claim: A proxy HTTP 503 reaches the adapter as an exception without a long hidden retry.
+    reason: The adapter configures zero OpenAI SDK retries and one instructor attempt. Both paths failed quickly against an injected HTTP 503.
+    verification: On 2026-11-24, cpw-error-smoke.py in the newly built Cognee image reported plain=0.149 seconds and structured=0.008 seconds. The simulation injected the error before the mock handler; no request event is expected in its log. This establishes behavior against the local stand-in, not provider recovery behavior.
+    source: poc/postgres-graph/hardening/cpw-responses.py; postman/simulations/cpw-responses-error.sim.yaml
+    updated_at: "2026-11-24"
+fingerprints:
+  - id: cpw-deadline-worktree-2026-11-24
+    date: "2026-11-24"
+    commit: 836f095 (dirty worktree)
+    cli: postman 1.74.0

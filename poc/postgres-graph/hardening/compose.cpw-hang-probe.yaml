@@ -1,0 +1,8 @@
+# Only for the local Postman latency simulation; API 2 stays on the real proxy.
+services:
+  cognee-1:
+    environment:
+      LLM_ENDPOINT: http://host.docker.internal:4019/cpw
+      LLM_API_KEY: local-simulation-only
+      PGGRAPH_CPW_DEADLINE_SECONDS: "2"
+      COGNEE_SKIP_CONNECTION_TEST: "true"
