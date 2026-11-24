@@ -11,7 +11,8 @@ import urllib.request
 import uuid
 
 
-BASES = ("http://127.0.0.1:28000", "http://127.0.0.1:28002")
+BASES = (os.environ.get("COGNEE_API1", "http://127.0.0.1:28000"),
+         os.environ.get("COGNEE_API2", "http://127.0.0.1:28002"))
 
 
 def call(base, method, path, credential=None, payload=None, form=None, timeout=90):

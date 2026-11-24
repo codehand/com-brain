@@ -25,5 +25,6 @@
 - [PostgreSQL graph: gate sau deadline proxy](./phase-1-pggraph-cpw-deadline-gate.md): mô phỏng lỗi, ba lượt tải và ma trận fault trên image mới.
 - [PostgreSQL graph: quyết định backend cho staging](./phase-1-pggraph-backend-decision.md): contract tìm kiếm, owner duy trì adapter và cổng production còn lại.
 - [Giai đoạn 2: danh tính/role/key trên staging](./phase-2-identity-staging.md): kiểm ACL qua hai API và những điểm UI/MCP còn lại.
+- [Ba tài khoản production cho example v1](./example-v1-production-accounts.md): service riêng một dataset, quyền theo role và các giới hạn còn lại.
 
 Các tài liệu này ghi quyết định, kế hoạch và kết quả kiểm kê. Chưa có thay đổi nào cho cấu hình xác thực hoặc phân quyền của stack đang chạy.

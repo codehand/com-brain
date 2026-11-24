@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create an empty example dataset and three per-user accounts on DIND staging."""
+"""Create an empty example dataset and three per-user accounts on an isolated stack."""
 
 import json
 import os
@@ -9,11 +9,13 @@ import urllib.parse
 import urllib.request
 
 
-BASES = ("http://127.0.0.1:28000", "http://127.0.0.1:28002")
-TENANT_NAME = "mofy-team"
-DATASET_NAME = "example-backend-server-v1-memory-5dcec5f9"
+BASES = (os.environ.get("COGNEE_API1", "http://127.0.0.1:28000"),
+         os.environ.get("COGNEE_API2", "http://127.0.0.1:28002"))
+TENANT_NAME = os.environ.get("TENANT_NAME", "mofy-team")
+DATASET_NAME = os.environ.get("DATASET_NAME", "example-backend-server-v1-memory-5dcec5f9")
+ACCOUNT_ENV = os.environ.get("ACCOUNT_ENV", "staging")
 OUTPUT = os.environ.get(
-    "STAGING_ACCOUNTS_OUT", "/tmp/example-backend-server-v1-staging-accounts.json"
+    "ACCOUNTS_OUT", "/tmp/example-backend-server-v1-staging-accounts.json"
 )
 ROLE_PERMISSIONS = {
     "Owner": ("read", "write", "delete", "share"),
@@ -81,7 +83,7 @@ def main():
          "password": secrets.token_urlsafe(24)}
         for role in ROLE_PERMISSIONS
     ]
-    descriptor = {"environment": "staging", "tenant_name": TENANT_NAME,
+    descriptor = {"environment": ACCOUNT_ENV, "tenant_name": TENANT_NAME,
                   "dataset_name": DATASET_NAME, "accounts": accounts,
                   "status": "provisioning"}
     fd = os.open(OUTPUT, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

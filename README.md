@@ -29,6 +29,11 @@ Mở UI tại `http://cognee.localhost:42853` để trình duyệt dùng cùng h
 
 UI dùng image chính thức đã pin trong `Dockerfile.ui`; một số bundle của image còn cố định `localhost:8000`, nên bước build thay địa chỉ đó bằng `cognee.localhost:18000`. `ui-proxy` chỉ phục vụ truy cập API từ container UI và không mở cổng ra host.
 
+Dataset `example-backend-server-v1-memory-5dcec5f9` có [service riêng bật ACL](./deploy/example-v1/README.md)
+và ba tài khoản Owner/Editor/Reader trên cùng máy. UI riêng ở
+`http://example-memory.localhost:42854`; tài khoản và mật khẩu của service này
+khác stack UI mặc định ở `42853`.
+
 Các cổng chỉ bind trên `127.0.0.1`; API hiện chạy chế độ một người dùng không xác thực. Không public các cổng này ra mạng ngoài nếu chưa thêm xác thực và TLS.
 
 ## LLM và embedding
