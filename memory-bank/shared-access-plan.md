@@ -1,6 +1,6 @@
 # Kế hoạch phân quyền cho Cognee dùng chung
 
-**Trạng thái 2026-11-24:** Giai đoạn 0 đã kiểm kê và restore. Sau khi `neo4j_community` trượt [cổng cũ](./phase-1-decision.md), PostgreSQL graph đã đạt [cổng tải/fault kỹ thuật trên staging](./phase-1-pggraph-cpw-deadline-gate.md). [Quyết định backend](./phase-1-pggraph-backend-decision.md) chọn bản vá `postgres_demo` cho Giai đoạn 2 trên staging, với `mofy` là owner vận hành và `mofy-team` phụ trách review. Production vẫn NO-GO; chưa thay đổi runtime production hoặc di chuyển dữ liệu.
+**Trạng thái 2026-11-24:** Giai đoạn 0 đã kiểm kê và restore. Sau khi `neo4j_community` trượt [cổng cũ](./phase-1-decision.md), PostgreSQL graph đã đạt [cổng tải/fault kỹ thuật trên staging](./phase-1-pggraph-cpw-deadline-gate.md). [Quyết định backend](./phase-1-pggraph-backend-decision.md) chọn bản vá `postgres_demo` cho Giai đoạn 2 trên staging, với `mofy` là owner vận hành và `mofy-team` phụ trách review. [Bài danh tính/role/key qua hai API](./phase-2-identity-staging.md) đã đạt trên staging; UI và MCP còn lại. Production vẫn NO-GO; chưa thay đổi runtime production hoặc di chuyển dữ liệu.
 **Concept:** [shared-access-concept.md](./shared-access-concept.md).
 
 ## Kết quả cần đạt

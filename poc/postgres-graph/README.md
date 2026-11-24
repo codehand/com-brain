@@ -46,6 +46,27 @@ When all tests and evidence are complete, stop the throwaway daemon with
 `docker stop mcom-pggraph-poc-dind`; its `--rm` container removes its temporary
 daemon and volumes. Remove `poc/postgres-graph/.env` after the final check.
 
+## Phase 2 identity and role smoke
+
+On a disposable staging daemon with both APIs healthy, run the
+[identity smoke](./hardening/phase2-identity-smoke.py) inside API 1. It creates
+fake users, a team tenant, roles, datasets and an API key in staging. It checks
+active tenant, tenant capabilities, role ACL, share/revoke, delete and API key
+revocation through both APIs. It restores the original active tenant of the
+default user after the run, including when an assertion fails.
+
+```sh
+docker exec mcom-pggraph-poc-dind docker cp \
+  /poc/hardening/phase2-identity-smoke.py \
+  mcom-pggraph-poc-cognee-1-1:/tmp/phase2-identity-smoke.py
+docker exec mcom-pggraph-poc-dind docker exec \
+  mcom-pggraph-poc-cognee-1-1 python /tmp/phase2-identity-smoke.py
+```
+
+The [result](../../memory-bank/phase-2-identity-staging.md) covers API
+identity and ACL only. Each run leaves fake fixture data in the disposable
+daemon; use a fresh daemon for load baselines.
+
 ## Cold backup and restore gate
 
 The [bundle script](./backup-bundle.py) is for this disposable PoC only. Run
