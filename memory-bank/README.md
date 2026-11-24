@@ -23,6 +23,6 @@
 - [PostgreSQL graph: thử coding proxy Responses](./phase-1-pggraph-cpw-responses.md): ba lượt tải 10 người, fault trên image proxy và production gate.
 - [PostgreSQL graph: kế hoạch đóng gate](./phase-1-pggraph-execution-plan.md): thứ tự sửa deadline, kiểm chứng, quyết định backend và chuẩn bị danh tính/MCP.
 - [PostgreSQL graph: gate sau deadline proxy](./phase-1-pggraph-cpw-deadline-gate.md): mô phỏng lỗi, ba lượt tải và ma trận fault trên image mới.
-- [PostgreSQL graph: đề xuất quyết định backend](./phase-1-pggraph-backend-decision.md): contract tìm kiếm, trách nhiệm duy trì adapter và điều kiện mở Giai đoạn 2.
+- [PostgreSQL graph: quyết định backend cho staging](./phase-1-pggraph-backend-decision.md): contract tìm kiếm, owner duy trì adapter và cổng production còn lại.
 
 Các tài liệu này ghi quyết định, kế hoạch và kết quả kiểm kê. Chưa có thay đổi nào cho cấu hình xác thực hoặc phân quyền của stack đang chạy.

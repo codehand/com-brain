@@ -1,6 +1,6 @@
 # Kế hoạch phân quyền cho Cognee dùng chung
 
-**Trạng thái 2026-11-20:** Giai đoạn 0 đã kiểm kê và restore. Giai đoạn 1 đã kiểm chứng `cognify`/recall, ACL, failover và [backup/restore](./phase-1-restore.md) trên staging, nhưng [cổng backend](./phase-1-decision.md) không đạt vì lỗi dừng/mở graph, quyền Docker socket và ngưỡng dung lượng host. Cần chọn và thử phương án graph/kiến trúc khác trước Giai đoạn 2. Chưa thay đổi runtime production hoặc di chuyển dữ liệu.
+**Trạng thái 2026-11-24:** Giai đoạn 0 đã kiểm kê và restore. Sau khi `neo4j_community` trượt [cổng cũ](./phase-1-decision.md), PostgreSQL graph đã đạt [cổng tải/fault kỹ thuật trên staging](./phase-1-pggraph-cpw-deadline-gate.md). [Quyết định backend](./phase-1-pggraph-backend-decision.md) chọn bản vá `postgres_demo` cho Giai đoạn 2 trên staging, với `mofy` là owner vận hành và `mofy-team` phụ trách review. Production vẫn NO-GO; chưa thay đổi runtime production hoặc di chuyển dữ liệu.
 **Concept:** [shared-access-concept.md](./shared-access-concept.md).
 
 ## Kết quả cần đạt
@@ -36,8 +36,8 @@ flowchart LR
 ```
 
 - API: `ENABLE_BACKEND_ACCESS_CONTROL=true`, `REQUIRE_AUTHENTICATION=true`; giữ cùng JWT secret trên hai instance. Mọi lối vào phải đi qua chính sách xác thực và ACL của Cognee.
-- Graph: với ràng buộc ưu tiên OSS được chốt ngày 2026-11-12, PoC phải thử phương án cô lập dataset bằng backend OSS trước. Neo4j Community hiện tại không đáp ứng handler `neo4j` mặc định. Handler `neo4j_community` là một ứng viên nhưng cần điều chỉnh/kiểm chứng đường kết nối từ hai API container, quyền Docker và backup các volume theo dataset; chưa chọn nó cho production. Neo4j Enterprise/Aura chỉ là phương án cần quyết định lại nếu PoC OSS không đạt.
-- Vector: giữ pgvector; dùng handler `pgvector` (database theo dataset) hoặc `pgvector_shared` (schema theo dataset) sau khi thử nghiệm quyền tạo database, khả năng backup và mức cô lập cần thiết. Mặc định đề xuất database theo dataset.
+- Graph: dùng bản vá `postgres_demo` với handler `postgres_graph_shared` và schema theo dataset UUID trên staging. `mofy`/`mofy-team` duy trì bản vá và gate nâng cấp. Backend này chưa được chấp thuận cutover production.
+- Vector: giữ pgvector với database theo dataset UUID như cấu hình đã kiểm chứng trên staging.
 - MCP: không tiếp tục dùng một HTTP MCP server với một backend token cho mọi người. Ưu tiên tiến trình MCP riêng cho mỗi user/agent client với key của chính user đó; nếu cần một endpoint HTTP chung, gateway phải xác thực từng request và truyền đúng danh tính. Key nằm ngoài Git và có quy trình cấp/thu hồi.
 - Dataset chia sẻ: dùng UUID khi gọi API. Cần bổ sung `dataset_id` cho MCP `remember`, `dataset_ids` cho `recall`, và kiểm tra các tool liên quan trước khi bật grant cho người khác. Cập nhật skill/prompt project để dùng UUID cho dataset được share.
 
@@ -118,7 +118,7 @@ flowchart LR
 | Dữ liệu chế độ cũ | Bật cờ không tự chuyển dữ liệu | Backup + staging + thử import/ingest lại + cutover riêng |
 | Hai API và UI | Có thể lệch auth/session hoặc đi vòng ingress | Test cùng JWT secret, ACL trên cả hai và route UI qua điểm vào chung |
 
-**Đã chốt:** 2–10 người, một nhóm, chỉ trên máy này, ưu tiên OSS. **Còn cần chốt trước khi code:** (1) backend OSS nào qua PoC với hai API và backup; (2) ai là Owner/Editor/Reader trên từng dataset; (3) nguồn dữ liệu nào có thể ingest lại; (4) MCP stdio per-user có phù hợp các client đang dùng không. Các lựa chọn còn lại là đề xuất để review, chưa phải quyết định đã duyệt.
+**Đã chốt:** 2–10 người, một nhóm, chỉ trên máy này, ưu tiên OSS; PostgreSQL graph vá có owner cho Giai đoạn 2 trên staging; bản đầu dùng `CHUNKS`/`GRAPH_COMPLETION`. **Còn cần chốt trước khi cutover:** (1) ai là Owner/Editor/Reader trên từng dataset thật; (2) nguồn dữ liệu nào có thể ingest lại; (3) MCP stdio per-user có phù hợp các client đang dùng không; (4) các giới hạn fault còn lại của backend. Production vẫn cần review riêng.
 
 ## Nguồn đối chiếu
 

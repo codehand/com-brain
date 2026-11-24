@@ -3,9 +3,10 @@
 Ngày 2026-11-24. Điểm xuất phát: commit `836f095`, PoC hai API trên Docker-in-Docker dùng `gpt-5.6-sol` qua Responses API. Hai trong ba lượt tải 10 người × 180 giây đạt; lượt còn lại có một proxy response 180,1 giây, client timeout và hai write hiện trong storage mà không có receipt thành công. Production vẫn NO-GO. Mọi thay đổi trong kế hoạch trước cổng cuối chỉ áp dụng staging; stack production và dữ liệu thật giữ nguyên.
 
 **Tiến độ 2026-11-24:** Bước 1 và cổng kỹ thuật Bước 2 đã đạt trên staging.
-[Báo cáo và giới hạn](./phase-1-pggraph-cpw-deadline-gate.md). Bước 3 đang
-chờ chốt contract `CYPHER`/`NATURAL_LANGUAGE` và trách nhiệm bảo trì adapter;
-Bước 4 chưa bắt đầu. Production vẫn NO-GO.
+[Báo cáo và giới hạn](./phase-1-pggraph-cpw-deadline-gate.md). Bước 3 đã chốt
+[contract và owner backend](./phase-1-pggraph-backend-decision.md): `mofy`/
+`mofy-team` tự duy trì bản vá, bản đầu dùng `CHUNKS`/`GRAPH_COMPLETION`.
+Bước 4 có thể bắt đầu trên staging. Production vẫn NO-GO.
 
 ## 1. Deadline và kết quả write chưa xác định
 

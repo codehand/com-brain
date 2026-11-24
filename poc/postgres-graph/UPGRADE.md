@@ -1,10 +1,10 @@
 # Quy trình nâng cấp image Cognee vá cho PostgreSQL graph
 
-Áp dụng cho PoC `postgres_demo` trên Docker-in-Docker. Source upstream vẫn ghi
-adapter này là demo, chưa production-ready. Quy trình này là điều kiện kỹ thuật
-nếu project quyết định tự duy trì bản vá; chưa phải lệnh cutover production.
-Một owner vận hành cần được chỉ định trong
-[quyết định backend](../../memory-bank/phase-1-pggraph-backend-decision.md).
+Áp dụng cho bản vá `postgres_demo` trên Docker-in-Docker. Source upstream vẫn ghi
+adapter này là demo, chưa production-ready. Project đã chọn tự duy trì bản vá
+để tiếp tục trên staging; quy trình này chưa phải lệnh cutover production.
+Theo [quyết định backend](../../memory-bank/phase-1-pggraph-backend-decision.md),
+`mofy` là owner vận hành và `mofy-team` review các lần nâng cấp.
 
 ## Trước khi đổi version
 
