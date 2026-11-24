@@ -6,7 +6,8 @@ Ngày 2026-11-24. Điểm xuất phát: commit `836f095`, PoC hai API trên Dock
 [Báo cáo và giới hạn](./phase-1-pggraph-cpw-deadline-gate.md). Bước 3 đã chốt
 [contract và owner backend](./phase-1-pggraph-backend-decision.md): `mofy`/
 `mofy-team` tự duy trì bản vá, bản đầu dùng `CHUNKS`/`GRAPH_COMPLETION`.
-Bước 4 có thể bắt đầu trên staging. Production vẫn NO-GO.
+Bước 4 đã bắt đầu trên staging: [danh tính/role/key qua hai API](./phase-2-identity-staging.md)
+đạt, UI và MCP còn lại. Production vẫn NO-GO.
 
 ## 1. Deadline và kết quả write chưa xác định
 
