@@ -7,6 +7,7 @@ import re
 
 
 ROOT = Path(os.environ.get("EXAMPLE_V1_UI_CHUNKS", "/app/.next/static/chunks"))
+SERVER_ROOT = Path(os.environ.get("EXAMPLE_V1_UI_SERVER", "/app/.next/server/chunks"))
 
 
 def replace_once(text, old, new, label):
@@ -105,6 +106,22 @@ def patch_forbidden():
         raise RuntimeError(f"Expected three local API wrappers, found {count}")
 
 
+def patch_logout():
+    path = SERVER_ROOT / "[root-of-the-server]__18awlqc._.js"
+    text = path.read_text()
+    text = replace_once(
+        text, 'new URL("/local-login",e.url)',
+        'new URL("/local-login","http://example-memory.localhost:42854")',
+        "local signout redirect")
+    text = replace_once(
+        text, 'r.cookies.set("fastapiusersauth","",{maxAge:0,path:"/"})',
+        'r.cookies.set("auth_token","",{maxAge:0,path:"/"}),'
+        'r.cookies.set("fastapiusersauth","",{maxAge:0,path:"/"})',
+        "local signout cookie")
+    path.write_text(text)
+
+
 if __name__ == "__main__":
     patch_datasets(ROOT / "38ztms3gu1rtz.js")
     patch_forbidden()
+    patch_logout()

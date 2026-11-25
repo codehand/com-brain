@@ -138,6 +138,21 @@ không còn nút Delete sau tải lại tài nguyên. UI vẫn có nhãn `Local 
 nhật UI image hoặc tài khoản, `patch-ui.py` phải được kiểm lại; người đã mở UI
 trước bản vá cần hard refresh để lấy chunk JavaScript mới.
 
+## Đăng xuất UI
+
+Route `/api/local-signout` của image UI gốc xóa cookie `fastapiusersauth`, nhưng
+backend production xác thực bằng cookie `auth_token`. Route cũng lấy địa chỉ
+chuyển hướng từ URL nội bộ `0.0.0.0:3000`. [`patch-ui.py`](./patch-ui.py) xóa cả
+hai cookie và chuyển về `http://example-memory.localhost:42854/local-login`.
+Sau khi thay frontend, một phiên Reader riêng đăng nhập thành công, gọi
+`/api/v1/users/me` được 200, logout về trang login và gọi lại endpoint đó được
+401; cookie jar rỗng. Chỉ frontend được recreate; monitor vẫn báo hai API
+`COMPLETED`, count 28 và UI/gateway HTTP 200.
+
+Khi cập nhật image UI, build lại frontend và kiểm chuỗi login/logout trên URL
+production. Tag `mcom-example-v1-frontend:pre-logout-fix` giữ image trước bản
+vá trên máy này để quay lại nếu cần.
+
 ## Backup và restore
 
 `backup.py` tạo backup lạnh gồm cả hai volume PostgreSQL và storage, Compose,
