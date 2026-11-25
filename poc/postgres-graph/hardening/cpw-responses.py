@@ -38,6 +38,12 @@ class CPWResponsesAdapter(OpenAIAdapter):
         self.deadline_seconds = float(os.getenv("PGGRAPH_CPW_DEADLINE_SECONDS", "25"))
         if not 1 <= self.deadline_seconds <= 60:
             raise ValueError("PGGRAPH_CPW_DEADLINE_SECONDS must be between 1 and 60")
+        self.sdk_timeout_seconds = float(os.getenv("PGGRAPH_CPW_SDK_TIMEOUT_SECONDS", "24"))
+        if not 1 <= self.sdk_timeout_seconds < self.deadline_seconds:
+            raise ValueError(
+                "PGGRAPH_CPW_SDK_TIMEOUT_SECONDS must be at least 1 and below "
+                "PGGRAPH_CPW_DEADLINE_SECONDS"
+            )
         self.instructor_mode = instructor.Mode.RESPONSES_TOOLS.value
         # The Cognee retry policy has a 240s minimum. A stalled proxy call
         # must instead release the per-dataset coordinator before the API's
@@ -45,9 +51,9 @@ class CPWResponsesAdapter(OpenAIAdapter):
         self.responses_client = AsyncOpenAI(
             api_key=self.api_key,
             base_url=self.endpoint,
-            # Leave the 25s end-to-end deadline in charge, while allowing a
-            # response arriving at the old 20s SDK cutoff to be consumed.
-            timeout=httpx.Timeout(24, connect=5),
+            # Keep the SDK timeout below the end-to-end deadline so the
+            # coordinator is always released after a slow proxy call.
+            timeout=httpx.Timeout(self.sdk_timeout_seconds, connect=5),
             max_retries=0,
         )
         self.aclient = instructor.from_openai(

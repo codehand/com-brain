@@ -90,8 +90,9 @@ Stack cũ và dataset cũ cùng tên vẫn tồn tại với UUID riêng.
 
 [Gate staging](../../memory-bank/example-v1-cpw-sdk24-gate.md) và
 [báo cáo triển khai production](../../memory-bank/example-v1-cpw-sdk24-production.md)
-ghi các phép thử và sự cố đã khắc phục. Hai API production dùng image
-`mcom-pggraph-cpw-responses:sdk24`; Compose mặc định đã pin tag này. Dataset
+ghi các phép thử và sự cố đã khắc phục của bản vá trước. Bản đó dùng image
+`mcom-pggraph-cpw-responses:sdk24`; Compose hiện dùng bản `sdk55-f01` ở mục
+phục hồi bên dưới. Dataset
 đích đã phục hồi bằng `cognify`; không gọi lại `remember` với marker từng nhận
 409. Backup lạnh trước nâng cấp nằm ngoài Git tại
 `/Users/mofy/.config/m-com-brain/backups/example-v1-sdk24-20261125-112508/`,
@@ -102,3 +103,13 @@ Nếu cần quay về image trước, dùng [`compose.rollback-old.yaml`](./comp
 với `docker compose -f compose.yaml -f compose.rollback-old.yaml ... up -d
 --no-build --wait cognee-1 cognee-2`. Đổi image không hoàn tác write hoặc
 migration đã commit; dùng backup lạnh đã kiểm restore khi cần phục hồi dữ liệu.
+
+## Phục hồi F01 của batch ingest 12cf751-b1
+
+Sau khi F01 trả 409 và dataset chuyển sang ERRORED, production được backup
+lạnh đầy đủ và nâng hai API lên `mcom-pggraph-cpw-responses:sdk55-f01` với SDK
+timeout 55 giây, deadline 60 giây. Gọi `cognify` một lần trên item F01 đã lưu
+trả `PipelineRunCompleted`; dataset trở lại COMPLETED, count 4 trên hai API và
+data ID F01 giữ nguyên. Không gửi lại `remember` cho F01. Xem
+[`example-v1-f01-recovery.md`](../../memory-bank/example-v1-f01-recovery.md)
+để biết backup và kết quả kiểm.

@@ -44,7 +44,8 @@ x-cognee-env: &cognee-env
   LLM_INSTRUCTOR_MODE: responses_tools
   STRUCTURED_OUTPUT_FRAMEWORK: instructor
   PGGRAPH_CPW_RESPONSES: "1"
-  PGGRAPH_CPW_DEADLINE_SECONDS: "25"
+  PGGRAPH_CPW_DEADLINE_SECONDS: "60"
+  PGGRAPH_CPW_SDK_TIMEOUT_SECONDS: "55"
   COGNEE_STALE_RUN_RECOVERY_MIN_AGE_SECONDS: "15"
   COGNEE_STALE_RUN_RECOVERY_POLL_SECONDS: "5"
   DEFAULT_USER_EMAIL: example-v1-system@example.com
@@ -53,7 +54,7 @@ x-cognee-env: &cognee-env
   CORS_ALLOWED_ORIGINS: http://example-memory.localhost:42854,http://127.0.0.1:42854,http://localhost:42854
 
 x-api: &api
-  image: mcom-pggraph-cpw-responses:sdk24
+  image: mcom-pggraph-cpw-responses:sdk55-f01
   build:
     context: ../../poc/postgres-graph
     dockerfile: Dockerfile.hardening
