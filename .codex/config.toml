@@ -10,3 +10,13 @@ approval_mode = "approve"
 
 [mcp_servers.cognee.tools.cognify_status]
 approval_mode = "approve"
+
+# Dedicated example v1 dataset. The runner reads this OS user's private key.
+[mcp_servers.example_v1_memory]
+command = "/Users/mofy/orca/projects/m-com-brain/deploy/example-v1/mcp-run.sh"
+
+[mcp_servers.example_v1_memory.tools.remember]
+approval_mode = "approve"
+
+[mcp_servers.example_v1_memory.tools.recall]
+approval_mode = "approve"

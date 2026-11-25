@@ -3,6 +3,9 @@
     "cognee": {
       "type": "http",
       "url": "http://127.0.0.1:18001/mcp"
+    },
+    "example-v1-memory": {
+      "command": "/Users/mofy/orca/projects/m-com-brain/deploy/example-v1/mcp-run.sh"
     }
   }
 }

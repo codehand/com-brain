@@ -11,7 +11,7 @@ vẫn chạy, không đổi auth/ACL hoặc client. Dataset cũ cùng tên
 - UI: `http://example-memory.localhost:42854`
 - Tenant `mofy-team`: `47787e50-c2e4-49dd-a778-a182ad5cb3a5`
 - Dataset mới `example-backend-server-v1-memory-5dcec5f9`:
-  `169b69f8-901a-521d-bc14-f6483c8d072c`, `count=0`
+  `169b69f8-901a-521d-bc14-f6483c8d072c`, `count=1` sau bài thử MCP
 
 | Role | Email | Quyền dataset |
 | --- | --- | --- |
@@ -47,15 +47,34 @@ khác staging.
 - Ngày 2026-11-25, `mofy` xác nhận đã đăng nhập thành công tài khoản Reader
   qua UI riêng ở cổng `42854`. Đây là xác nhận đăng nhập; chưa có bằng chứng
   thao tác đọc hoặc từ chối ghi qua giao diện.
+- Ngày 2026-11-25, tích hợp MCP stdio riêng theo API key từng user và UUID
+  dataset. Editor `remember` thành công text thử
+  `MCP_EXAMPLE_V1_20261125_0249: Synthetic MCP integration check for example
+  backend server v1. Test color is teal.` Receipt `completed`, data ID
+  `44e62182-349b-4b5a-a9ef-98217b3aec60`. Reader `recall(CHUNKS)` lấy đúng
+  text và data ID; `GRAPH_COMPLETION` với `only_context=true` cũng chứa marker.
+  Owner, Editor, Reader đều đọc `count=1`; Reader `remember` bị HTTP 403 và
+  count không tăng. Bridge từ chối UUID dataset cũ khác. Hai API production
+  đều trả `count=1` sau ghi. `postman mcp inspect` nhận ba tool; `codex mcp list`
+  thấy entry enabled; Claude thấy entry mới nhưng còn pending approval.
+  Cấu hình và cách cấp/thu hồi key ở [runbook](../deploy/example-v1/README.md).
+- Đăng nhập UI trong cửa sổ ẩn danh mới bằng credential Reader: trang Datasets
+  hiện dataset đích với `1` item; Graph hiện nguồn `3 entities · 1 item`.
+  UI vẫn ghi `Local User / local@cognee.local` trong menu tài khoản và hiện nút
+  `Delete` ở hàng dataset cho Reader. Không bấm xóa trên dataset production;
+  quyền xóa qua UI chưa được chứng minh. Hai chi tiết này là lỗi/giới hạn hiển thị
+  quyền cần xử lý trước khi coi UI role flow đạt.
 
 ## Giới hạn
 
-Browser attachment của công cụ UI trong phiên báo thiếu network policy. Người
-dùng đã xác nhận Reader login, nhưng chưa kiểm hiển thị dataset và các quyền
-Owner/Editor/Reader **trong trình duyệt**. Backup
+Browser attachment của công cụ UI trong phiên báo thiếu network policy; dùng
+Orca điều khiển cửa sổ Chrome để kiểm Reader. Chưa kiểm role Owner/Editor và
+thao tác ghi/xóa/chia sẻ **trong trình duyệt**. Dữ liệu hiện tại là fixture giả,
+chưa ingest nguồn thực của example backend server v1. Backup
 đã khôi phục DB/storage riêng lẻ nhưng chưa chạy API trên bản restore hoặc
-restore trên daemon khác. Service không có MCP; client
-Codex/Claude hiện tại vẫn trỏ stack cũ. Adapter `postgres_demo` upstream còn
+restore trên daemon khác. Client cần khởi động lại để nạp MCP mới; Claude còn
+chờ duyệt entry project lần đầu. Endpoint `cognee` cũ vẫn có thể truy cập stack
+cũ, nên đây chưa phải cutover MCP chung. Adapter `postgres_demo` upstream còn
 đánh dấu demo, và các giới hạn fault nêu trong
 [quyết định backend](./phase-1-pggraph-backend-decision.md) chưa được đóng.
 Đây là service production phạm vi một dataset trên localhost; cổng cutover

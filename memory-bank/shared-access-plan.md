@@ -1,6 +1,6 @@
 # Kế hoạch phân quyền cho Cognee dùng chung
 
-**Trạng thái 2026-11-24:** Giai đoạn 0 đã kiểm kê và restore. Sau khi `neo4j_community` trượt [cổng cũ](./phase-1-decision.md), PostgreSQL graph đã đạt [cổng tải/fault kỹ thuật trên staging](./phase-1-pggraph-cpw-deadline-gate.md). [Quyết định backend](./phase-1-pggraph-backend-decision.md) chọn bản vá `postgres_demo` cho Giai đoạn 2 trên staging, với `mofy` là owner vận hành và `mofy-team` phụ trách review. [Bài danh tính/role/key qua hai API](./phase-2-identity-staging.md) đã đạt trên staging; UI và MCP còn lại. Production vẫn NO-GO; chưa thay đổi runtime production hoặc di chuyển dữ liệu.
+**Trạng thái 2026-11-25:** Giai đoạn 0 đã kiểm kê và restore. Sau khi `neo4j_community` trượt [cổng cũ](./phase-1-decision.md), PostgreSQL graph đã đạt [cổng tải/fault kỹ thuật trên staging](./phase-1-pggraph-cpw-deadline-gate.md). [Quyết định backend](./phase-1-pggraph-backend-decision.md) chọn bản vá `postgres_demo` cho Giai đoạn 2 trên staging, với `mofy` là owner vận hành và `mofy-team` phụ trách review. [Bài danh tính/role/key qua hai API](./phase-2-identity-staging.md) đã đạt trên staging. Service production riêng một dataset đã có ba tài khoản, Reader login UI và [MCP stdio per-user đã ghi/đọc fixture đúng ACL](./example-v1-production-accounts.md). UI quyền chi tiết, dữ liệu thật và cutover chung còn lại; cổng cutover chung vẫn NO-GO.
 **Concept:** [shared-access-concept.md](./shared-access-concept.md).
 
 ## Kết quả cần đạt
