@@ -25,6 +25,7 @@ VOLUMES = {
 MEMBERS = {"manifest.json", "poc.env", "fixture.json", *VOLUMES}
 PORTS = (5432, 11434, 28000, 28002)
 RESERVE = 50 * 1024**3
+BASE_ENV_KEYS = {"POSTGRES_PASSWORD", "DEFAULT_USER_PASSWORD", "FASTAPI_USERS_JWT_SECRET"}
 
 
 def run(*args, input_data=None, stdout=None):
@@ -49,8 +50,17 @@ def env_valid(data):
     rows = [line.split("=", 1) for line in text.splitlines()]
     assert len(rows) == 3 and all(len(row) == 2 for row in rows), "Invalid PoC .env"
     values = dict(rows)
-    assert set(values) == {"POSTGRES_PASSWORD", "DEFAULT_USER_PASSWORD", "FASTAPI_USERS_JWT_SECRET"}, "Invalid PoC .env keys"
+    assert set(values) == BASE_ENV_KEYS, "Invalid PoC .env keys"
     assert all(re.fullmatch(r"[0-9a-f]{64}", value) for value in values.values()), "Invalid PoC .env value"
+
+
+def base_env(data):
+    """Keep the backup self-contained without archiving the coding proxy key."""
+    rows = data.decode("utf-8").splitlines()
+    selected = [line for line in rows if line.split("=", 1)[0] in BASE_ENV_KEYS]
+    result = ("\n".join(selected) + "\n").encode("utf-8")
+    env_valid(result)
+    return result
 
 
 def validate_graph_metadata(rows, layout, *, expected_count=None):
@@ -93,8 +103,7 @@ def backup(destination, layout, dataset_count):
         validate_graph_metadata(rows, layout, expected_count=dataset_count)
         fixture = inner("docker", "exec", API, "cat", "/tmp/rbac-restore-fixture.json")
         assert json.loads(fixture)["format_version"] == 1
-        env = (ROOT / ".env").read_bytes()
-        env_valid(env)
+        env = base_env((ROOT / ".env").read_bytes())
         (work / "poc.env").write_bytes(env)
         (work / "fixture.json").write_bytes(fixture)
         os.chmod(work / "poc.env", 0o600)
@@ -146,7 +155,7 @@ def inspect_archive(archive, env_path):
                     expanded += entry.size
         env = bundle.extractfile("poc.env").read()
         env_valid(env)
-        assert env_path.is_file() and env_path.read_bytes() == env, "PoC .env does not match archive"
+        assert env_path.is_file() and base_env(env_path.read_bytes()) == env, "PoC .env does not match archive"
         fixture = json.load(bundle.extractfile("fixture.json"))
         assert fixture["format_version"] == 1
         expected_count = manifest.get("dataset_count", 10)

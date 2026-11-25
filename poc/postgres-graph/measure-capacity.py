@@ -11,7 +11,8 @@ from pathlib import Path
 
 DIND = "mcom-pggraph-poc-dind"
 PG = "mcom-pggraph-poc-postgres-1"
-VOLUMES = ("mcom-pggraph-poc-postgres", "mcom-pggraph-poc-storage", "mcom-pggraph-poc-ollama-models")
+VOLUMES = ("mcom-pggraph-poc-postgres", "mcom-pggraph-poc-storage")
+OPTIONAL_VOLUMES = ("mcom-pggraph-poc-ollama-models",)
 
 
 def run(*args):
@@ -41,7 +42,12 @@ def main():
     names = inner("docker", "ps", "-a", "--format", "{{.Names}}").splitlines()
     inspected = json.loads(inner("docker", "inspect", *names))
     volume_mib = {}
-    for volume in VOLUMES:
+    available_volumes = set(inner("docker", "volume", "ls", "--format", "{{.Name}}").splitlines())
+    missing = set(VOLUMES) - available_volumes
+    assert not missing, f"Missing required volumes: {sorted(missing)}"
+    for volume in (*VOLUMES, *OPTIONAL_VOLUMES):
+        if volume not in available_volumes:
+            continue
         mount = inner("docker", "volume", "inspect", "--format", "{{.Mountpoint}}", volume).strip()
         kib = int(inner("du", "-sk", mount).split()[0])
         volume_mib[volume] = round(kib / 1024, 1)

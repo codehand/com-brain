@@ -1,0 +1,6 @@
+# Only for reverting the sdk24 API image after a reviewed rollback decision.
+services:
+  cognee-1:
+    image: mcom-pggraph-cpw-responses:1.6.7-local
+  cognee-2:
+    image: mcom-pggraph-cpw-responses:1.6.7-local

@@ -45,7 +45,9 @@ class CPWResponsesAdapter(OpenAIAdapter):
         self.responses_client = AsyncOpenAI(
             api_key=self.api_key,
             base_url=self.endpoint,
-            timeout=httpx.Timeout(20, connect=5),
+            # Leave the 25s end-to-end deadline in charge, while allowing a
+            # response arriving at the old 20s SDK cutoff to be consumed.
+            timeout=httpx.Timeout(24, connect=5),
             max_retries=0,
         )
         self.aclient = instructor.from_openai(

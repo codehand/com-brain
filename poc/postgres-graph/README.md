@@ -82,7 +82,9 @@ The current provisioned account details are in the
 The [bundle script](./backup-bundle.py) is for this disposable PoC only. Run
 `backup` while both APIs and Postgres are up. It captures the private ACL
 fixture and ten dataset mappings, stops the Compose services, then archives
-Postgres and Cognee storage. Ollama model files are a replaceable cache.
+Postgres and Cognee storage. When the optional coding proxy key is present in
+`.env`, the archive retains only the three base PoC values and excludes that
+key. Ollama model files are a replaceable cache.
 
 ```sh
 python3 poc/postgres-graph/backup-bundle.py backup poc/postgres-graph/backups/pggraph-10-datasets.tar.gz
@@ -472,7 +474,7 @@ dependency and puts the Ollama service behind its optional `ollama` profile;
 the FastEmbed embedding model remains local to Cognee.
 
 The staging adapter sets a 25 second end-to-end deadline per Responses call,
-with a 20 second SDK timeout and no hidden HTTP or instructor retries. It
+with a 24 second SDK timeout and no hidden HTTP or instructor retries. It
 does not inherit Cognee's general 240 second retry floor. To repeat a load
 gate, start the APIs with the coordination, rollback fencing, SIGKILL
 recovery, API load and coding proxy overlays in that order. Then run

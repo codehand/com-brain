@@ -64,15 +64,32 @@ khác staging.
   `Delete` ở hàng dataset cho Reader. Không bấm xóa trên dataset production;
   quyền xóa qua UI chưa được chứng minh. Hai chi tiết này là lỗi/giới hạn hiển thị
   quyền cần xử lý trước khi coi UI role flow đạt.
+- Ngày 2026-11-25, xác định project đích là
+  `/Users/mofy/ws/src/gitlab.com/next-eco/example-backend-server-v1`, cập nhật
+  MCP config và skill của repo đó sang stdio bridge/UUID. Một fact từ
+  `README.md` và `go.mod` tại commit `c45624d` được Editor gửi qua MCP với
+  marker `EXAMPLE_BACKEND_SERVER_V1_REPO_C45624D_20261125`. `remember` trả
+  HTTP 409 do `InstructorRetryException: Request timed out` ở bước trích xuất
+  graph; đối chiếu thấy count tăng 1→2 và Reader `CHUNKS` đọc đúng fact,
+  data ID `ac2f0418-545f-4264-b09e-c8ce6540352f`. Không retry để tránh
+  bản sao. Reader ghi vẫn bị 403 và UUID dataset khác bị bridge từ chối.
+  Vì write không có receipt completed, cổng ghi MCP end-to-end chưa đạt.
+- Cổng ghi này đã được phục hồi ngày 2026-11-25: image SDK timeout 24 giây,
+  `cognify` đưa dataset về `COMPLETED` mà giữ count=2 và hai data ID gốc;
+  Editor MCP ghi marker mới có receipt `completed`, Reader đọc được và ghi bị
+  HTTP 403. Trạng thái cuối count=3. Xem [báo cáo production](./example-v1-cpw-sdk24-production.md),
+  gồm cả sự cố kiểm thử và rollback đã hoàn tất.
 
 ## Giới hạn
 
 Browser attachment của công cụ UI trong phiên báo thiếu network policy; dùng
 Orca điều khiển cửa sổ Chrome để kiểm Reader. Chưa kiểm role Owner/Editor và
-thao tác ghi/xóa/chia sẻ **trong trình duyệt**. Dữ liệu hiện tại là fixture giả,
-chưa ingest nguồn thực của example backend server v1. Backup
-đã khôi phục DB/storage riêng lẻ nhưng chưa chạy API trên bản restore hoặc
-restore trên daemon khác. Client cần khởi động lại để nạp MCP mới; Claude còn
+thao tác ghi/xóa/chia sẻ **trong trình duyệt**. Dữ liệu hiện tại gồm fixture giả
+và một fact từ `README.md`/`go.mod`, chưa ingest toàn repository example backend
+server v1. Backup ban đầu chỉ dump database `cognee`, thiếu database vector
+riêng; [lượt backup và restore đầy đủ](./example-v1-cpw-sdk24-production.md)
+đã dùng cả volume PostgreSQL và storage. Client cần khởi động lại để nạp MCP
+mới; Claude còn
 chờ duyệt entry project lần đầu. Endpoint `cognee` cũ vẫn có thể truy cập stack
 cũ, nên đây chưa phải cutover MCP chung. Adapter `postgres_demo` upstream còn
 đánh dấu demo, và các giới hạn fault nêu trong

@@ -10,6 +10,7 @@ Owner/Editor/Reader thật cho một dataset. Service này chạy song song vớ
 - Tenant: `mofy-team`
 - Dataset: `example-backend-server-v1-memory-5dcec5f9`, UUID
   `169b69f8-901a-521d-bc14-f6483c8d072c`.
+- Project dùng dataset: `/Users/mofy/ws/src/gitlab.com/next-eco/example-backend-server-v1`.
 
 Hai API bật authentication và dataset ACL, dùng PostgreSQL graph vá trên image
 Cognee 1.6.7-local đã pin cùng FastEmbed và coding proxy Responses. UI dùng
@@ -57,6 +58,8 @@ postman mcp tools call recall \
   --allow-stdio --command "$PWD/deploy/example-v1/mcp-run.sh" --json
 ```
 
+Hướng dẫn test MCP nằm trong `docs/mcp-test.md` của project đích.
+
 ## Vận hành
 
 Từ root repository:
@@ -73,10 +76,29 @@ ban đầu nằm ngoài Git tại
 `/Users/mofy/.config/m-com-brain/backups/example-v1-initial-20261124/`.
 Backup gồm `postgres.dump`, `storage.tar.gz`, `service.env`, `accounts.json`;
 đã khôi phục PostgreSQL và storage vào volume tạm riêng (37 bảng public,
-18 file). Chưa chạy hai API trên bản restore này.
+18 file). Chưa chạy hai API trên bản restore này. Bản dump đó chỉ chứa
+database `cognee`, thiếu database vector riêng của dataset; dùng backup toàn
+bộ volume PostgreSQL ở mục dưới cho rollback đầy đủ.
 
 [Báo cáo triển khai](../../memory-bank/example-v1-production-accounts.md) ghi
 phép thử và giới hạn. MCP đã ghi một fixture text và kiểm đọc/ghi theo key.
 Reader login trong Chrome ẩn danh và thấy `1` item trên Datasets/Graph; UI vẫn
 ghi `Local User` và hiện nút Delete cho Reader, nên kiểm quyền UI chưa đạt.
 Stack cũ và dataset cũ cùng tên vẫn tồn tại với UUID riêng.
+
+## Bản vá timeout 24 giây
+
+[Gate staging](../../memory-bank/example-v1-cpw-sdk24-gate.md) và
+[báo cáo triển khai production](../../memory-bank/example-v1-cpw-sdk24-production.md)
+ghi các phép thử và sự cố đã khắc phục. Hai API production dùng image
+`mcom-pggraph-cpw-responses:sdk24`; Compose mặc định đã pin tag này. Dataset
+đích đã phục hồi bằng `cognify`; không gọi lại `remember` với marker từng nhận
+409. Backup lạnh trước nâng cấp nằm ngoài Git tại
+`/Users/mofy/.config/m-com-brain/backups/example-v1-sdk24-20261125-112508/`,
+mode `0700`. Backup cần cả volume PostgreSQL vì vector của từng dataset nằm
+trong database riêng; `cognee-only.dump` chỉ là bản dump bổ sung.
+
+Nếu cần quay về image trước, dùng [`compose.rollback-old.yaml`](./compose.rollback-old.yaml)
+với `docker compose -f compose.yaml -f compose.rollback-old.yaml ... up -d
+--no-build --wait cognee-1 cognee-2`. Đổi image không hoàn tác write hoặc
+migration đã commit; dùng backup lạnh đã kiểm restore khi cần phục hồi dữ liệu.

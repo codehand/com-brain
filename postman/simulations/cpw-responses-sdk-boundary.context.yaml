@@ -1,0 +1,16 @@
+purpose:
+  stands_in_for: Coding proxy Responses endpoint when a structured response takes 22 seconds.
+  unblocks: Check the Cognee adapter's SDK timeout independently of production data.
+assumptions:
+  - id: sdk-receives-response-after-old-cutoff
+    status: supported
+    claim: With the patched adapter, a structured Responses call can receive an HTTP response after 20 seconds but before the 25 second outer deadline.
+    reason: The stand-in delays its response by 22 seconds; the old image timed out at its 20 second SDK limit, while the patched image reached response parsing after 23 seconds. The mock returns an intentionally empty output, so this does not establish successful entity extraction against the real proxy.
+    verification: On 2026-11-25, against the 22 second local Postman simulation, old image mcom-pggraph-cpw-responses:1.6.7-local raised InstructorRetryException with Request timed out at 20.215 seconds. Patched image sdk24-probe raised InstructorRetryException without timeout at 23.001 seconds after receiving the mock's invalid response. Simulation logged one completed POST /responses; the old cancelled call did not complete.
+    source: postman/simulations/cpw-responses-sdk-boundary.sim.yaml; postman/mocks/cpw-responses-timeout/default.js; poc/postgres-graph/hardening/cpw-responses.py; run 2026-11-25
+    updated_at: "2026-11-25"
+fingerprints:
+  - id: cpw-sdk-boundary-2026-11-25
+    date: "2026-11-25"
+    commit: 27d1757 (dirty worktree)
+    cli: postman 1.94.0

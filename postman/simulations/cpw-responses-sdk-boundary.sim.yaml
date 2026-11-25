@@ -1,0 +1,10 @@
+simulation: cpw-responses-sdk-boundary
+routing: path
+mocks:
+  - name: Coding proxy Responses timeout probe
+    routeKey: cpw
+    path: ../mocks/cpw-responses-timeout/config.yaml
+    scenarios:
+      - overrides:
+          conditions:
+            latency: { delay_ms: 22000 }
