@@ -44,11 +44,15 @@ khác staging.
   file mode `0600`. Khôi phục vào container và volumes tạm thành công: 37 bảng
   public, 18 file storage. Stack chính khởi động lại khỏe và ba user tiếp tục
   đăng nhập.
+- Ngày 2026-11-25, `mofy` xác nhận đã đăng nhập thành công tài khoản Reader
+  qua UI riêng ở cổng `42854`. Đây là xác nhận đăng nhập; chưa có bằng chứng
+  thao tác đọc hoặc từ chối ghi qua giao diện.
 
 ## Giới hạn
 
-Browser attachment của công cụ UI trong phiên báo thiếu network policy, nên
-chưa xác nhận thao tác login và hiển thị dataset **trong trình duyệt**. Backup
+Browser attachment của công cụ UI trong phiên báo thiếu network policy. Người
+dùng đã xác nhận Reader login, nhưng chưa kiểm hiển thị dataset và các quyền
+Owner/Editor/Reader **trong trình duyệt**. Backup
 đã khôi phục DB/storage riêng lẻ nhưng chưa chạy API trên bản restore hoặc
 restore trên daemon khác. Service không có MCP; client
 Codex/Claude hiện tại vẫn trỏ stack cũ. Adapter `postgres_demo` upstream còn
