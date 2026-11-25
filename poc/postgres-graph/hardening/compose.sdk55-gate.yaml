@@ -1,0 +1,12 @@
+# Exercise the production SDK timeout on the disposable staging stack.
+services:
+  cognee-1:
+    image: mcom-pggraph-cpw-responses:sdk55-f01
+    environment:
+      PGGRAPH_CPW_DEADLINE_SECONDS: "60"
+      PGGRAPH_CPW_SDK_TIMEOUT_SECONDS: "55"
+  cognee-2:
+    image: mcom-pggraph-cpw-responses:sdk55-f01
+    environment:
+      PGGRAPH_CPW_DEADLINE_SECONDS: "60"
+      PGGRAPH_CPW_SDK_TIMEOUT_SECONDS: "55"

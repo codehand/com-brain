@@ -33,6 +33,8 @@ Dataset `example-backend-server-v1-memory-5dcec5f9` có [service riêng bật AC
 và ba tài khoản Owner/Editor/Reader trên cùng máy. UI riêng ở
 `http://example-memory.localhost:42854`; tài khoản và mật khẩu của service này
 khác stack UI mặc định ở `42853`.
+[Đánh giá mới nhất](./memory-bank/example-v1-assessment.md) xác nhận gate cho
+một dataset trên localhost và giữ quyết định NO-GO với dịch vụ dùng chung.
 
 Các cổng chỉ bind trên `127.0.0.1`; API hiện chạy chế độ một người dùng không xác thực. Không public các cổng này ra mạng ngoài nếu chưa thêm xác thực và TLS.
 

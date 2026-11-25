@@ -11,7 +11,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 DIND = "mcom-pggraph-poc-dind"
 API = "mcom-pggraph-poc-cognee-1-1"
-IMAGE = "mcom-pggraph-cpw-responses:1.6.7-local"
+DEFAULT_IMAGE = "mcom-pggraph-cpw-responses:1.6.7-local"
 
 
 def run(*args, **kwargs):
@@ -21,12 +21,15 @@ def run(*args, **kwargs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
+    parser.add_argument("--image", default=DEFAULT_IMAGE,
+                        help="expected image tag on both staging APIs")
     args = parser.parse_args()
     work = args.work.resolve()
     work.mkdir(mode=0o700, parents=True, exist_ok=False)
-    image = subprocess.check_output(("docker", "exec", DIND, "docker", "inspect", "--format",
-                                     "{{.Config.Image}}", API), text=True).strip()
-    assert image == IMAGE, (image, IMAGE)
+    for api in (API, "mcom-pggraph-poc-cognee-2-1"):
+        image = subprocess.check_output(("docker", "exec", DIND, "docker", "inspect", "--format",
+                                         "{{.Config.Image}}", api), text=True).strip()
+        assert image == args.image, (api, image, args.image)
     run("docker", "exec", DIND, "docker", "cp", "/smoke/llm-acl-smoke.py", f"{API}:/tmp/llm-acl-smoke.py")
     run("docker", "exec", DIND, "docker", "cp", "/poc/hardening/api-load.py", f"{API}:/tmp/api-load.py")
     run("docker", "exec", DIND, "docker", "exec", API, "rm", "-f",

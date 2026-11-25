@@ -26,5 +26,8 @@
 - [PostgreSQL graph: quyết định backend cho staging](./phase-1-pggraph-backend-decision.md): contract tìm kiếm, owner duy trì adapter và cổng production còn lại.
 - [Giai đoạn 2: danh tính/role/key trên staging](./phase-2-identity-staging.md): kiểm ACL qua hai API và những điểm UI/MCP còn lại.
 - [Ba tài khoản production cho example v1](./example-v1-production-accounts.md): service riêng một dataset, quyền theo role và các giới hạn còn lại.
+- [Gate image sdk55-f01](./example-v1-sdk55-gate.md): tải, fault và restore staging.
+- [Đánh giá example v1](./example-v1-assessment.md): kết quả gate một dataset và quyết định chưa mở rộng service dùng chung.
 
-Các tài liệu này ghi quyết định, kế hoạch và kết quả kiểm kê. Chưa có thay đổi nào cho cấu hình xác thực hoặc phân quyền của stack đang chạy.
+Các tài liệu này ghi quyết định, kế hoạch và kết quả kiểm kê. Stack cũ vẫn giữ
+cấu hình một người dùng; service example v1 là stack riêng đã bật auth và ACL.

@@ -1,0 +1,29 @@
+# Isolated host ports and volumes for a cold-backup restore rehearsal.
+# Start only postgres, cognee-1 and cognee-2 with this overlay.
+name: mcom-example-v1-restore-gate
+
+services:
+  cognee-1:
+    ports: !override
+      - "127.0.0.1:18200:8000"
+    environment:
+      CORS_ALLOWED_ORIGINS: http://example-memory.localhost:42855,http://127.0.0.1:42855,http://localhost:42855
+  cognee-2:
+    ports: !override
+      - "127.0.0.1:18202:8000"
+    environment:
+      CORS_ALLOWED_ORIGINS: http://example-memory.localhost:42855,http://127.0.0.1:42855,http://localhost:42855
+  frontend:
+    build:
+      args:
+        COGNEE_PUBLIC_API_URL: http://example-memory.localhost:18200
+    ports: !override
+      - "127.0.0.1:42855:3000"
+
+volumes:
+  postgres_data:
+    name: mcom-example-v1-restore-gate-postgres
+    external: true
+  cognee_storage:
+    name: mcom-example-v1-restore-gate-storage
+    external: true

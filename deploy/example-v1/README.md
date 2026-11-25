@@ -5,7 +5,8 @@ Owner/Editor/Reader thật cho một dataset. Service này chạy song song vớ
 `m-com-brain` cũ; không chuyển hai dataset còn lại hoặc thay đổi MCP cũ.
 
 - UI: `http://example-memory.localhost:42854`
-- API 1: `http://example-memory.localhost:18100`
+- Gateway API (tự chuyển sang API 2 khi API 1 ngừng): `http://example-memory.localhost:18100`
+- API 1 trực tiếp: `http://127.0.0.1:18101`
 - API 2: `http://127.0.0.1:18102`
 - Tenant: `mofy-team`
 - Dataset: `example-backend-server-v1-memory-5dcec5f9`, UUID
@@ -13,8 +14,9 @@ Owner/Editor/Reader thật cho một dataset. Service này chạy song song vớ
 - Project dùng dataset: `/Users/mofy/ws/src/gitlab.com/next-eco/example-backend-server-v1`.
 
 Hai API bật authentication và dataset ACL, dùng PostgreSQL graph vá trên image
-Cognee 1.6.7-local đã pin cùng FastEmbed và coding proxy Responses. UI dùng
-image chính thức đã pin và chỉ biết API 1 qua hostname riêng. Tất cả cổng host
+Cognee 1.6.7-local đã pin cùng FastEmbed và coding proxy Responses. UI build từ
+image chính thức đã pin, vá quyền hiển thị cho ba tài khoản local bằng
+[`patch-ui.py`](./patch-ui.py), và gọi gateway qua hostname riêng. Tất cả cổng host
 bind `127.0.0.1`; MCP riêng chạy dưới dạng stdio client, không mở thêm cổng.
 Mật khẩu của system user, DB,
 JWT và proxy nằm trong `.env` mode `0600`, bị Git bỏ qua. Mật khẩu ba user nằm
@@ -37,7 +39,7 @@ của họ và chỉ cấp key/role tương ứng; không đưa ba key vào cùn
 Operator có thể chọn file khác cho lượt kiểm bằng
 `EXAMPLE_V1_MCP_CREDENTIAL_FILE=/path/to/user.env`. File cần có
 `COGNEE_API_URL`, `COGNEE_API_KEY`, `COGNEE_DATASET_ID`; URL trong Docker network
-hiện là `http://cognee-1:8000`. Không commit hoặc in nội dung file key.
+hiện là `http://ui-proxy:18100`. Không commit hoặc in nội dung file key.
 Ba file key kiểm thử Owner/Editor/Reader trên máy này đều ở
 `/Users/mofy/.config/m-com-brain/mcp/`, mode `0600`; ID để thu hồi nằm trong
 `example-v1-key-ids.json` cùng thư mục.
@@ -82,8 +84,9 @@ bộ volume PostgreSQL ở mục dưới cho rollback đầy đủ.
 
 [Báo cáo triển khai](../../memory-bank/example-v1-production-accounts.md) ghi
 phép thử và giới hạn. MCP đã ghi một fixture text và kiểm đọc/ghi theo key.
-Reader login trong Chrome ẩn danh và thấy `1` item trên Datasets/Graph; UI vẫn
-ghi `Local User` và hiện nút Delete cho Reader, nên kiểm quyền UI chưa đạt.
+Reader login trong Chrome ẩn danh và thấy `1` item trên Datasets/Graph lúc triển
+khai ban đầu. UI lúc đó ghi `Local User` và hiện nút Delete cho Reader; xem mục
+kiểm lại quyền UI bên dưới.
 Stack cũ và dataset cũ cùng tên vẫn tồn tại với UUID riêng.
 
 ## Bản vá timeout 24 giây
@@ -113,3 +116,81 @@ trả `PipelineRunCompleted`; dataset trở lại COMPLETED, count 4 trên hai A
 data ID F01 giữ nguyên. Không gửi lại `remember` cho F01. Xem
 [`example-v1-f01-recovery.md`](../../memory-bank/example-v1-f01-recovery.md)
 để biết backup và kết quả kiểm.
+
+## Gate hiện tại và quyền
+
+Batch F02–F08 và F09–F25 đã được ghi, đối chiếu manifest và Reader MCP; trạng
+thái hai API là `DATASET_PROCESSING_COMPLETED`, count 28. Gate `sdk55-f01`
+gồm ba lượt tải 10 user, fault sau commit và restore F01 trên clone; xem
+[báo cáo gate](../../memory-bank/example-v1-sdk55-gate.md). Bản backup count 28
+`example-v1-20261125T075050Z` đã được restore vào clone riêng tại
+`127.0.0.1:18300/18302`: đủ 28 ID, Reader tìm được F01–F25 và graph context
+F01/F25. Không dùng clone đó cho write production.
+
+Owner/Editor/Reader đã được kiểm bằng API, MCP và UI clone: Owner xóa dataset
+thử, Editor thêm text nhưng không xóa, Reader đọc nhưng không thêm hoặc xóa;
+những hành động bị cấm trả HTTP 403. UI production vá từ image UI pin: dùng
+email của ba tài khoản production để hiển thị quyền cho dataset này, ẩn hành
+động ghi/xóa không được phép, và giữ user trên trang khi API trả 403. Backend
+vẫn thực thi ACL. Reader production đã đăng nhập trong Chrome, thấy 28 item và
+không còn nút Delete sau tải lại tài nguyên. UI vẫn có nhãn `Local User` ở menu;
+đây là nhãn của frontend local, không phải user mà backend xác thực. Khi cập
+nhật UI image hoặc tài khoản, `patch-ui.py` phải được kiểm lại; người đã mở UI
+trước bản vá cần hard refresh để lấy chunk JavaScript mới.
+
+## Backup và restore
+
+`backup.py` tạo backup lạnh gồm cả hai volume PostgreSQL và storage, Compose,
+credential file riêng tư và manifest SHA256. Nó chỉ chạy khi hai API đồng ý về
+status/count/ID, dataset `COMPLETED`, và ổn định 15 giây. Ingest và backup
+dùng cùng khóa `~/.config/m-com-brain/example-v1-write.lock`; nếu có lượt ingest
+đang chạy, backup thất bại an toàn và lịch sẽ thử lại ngày sau. Khi ghi bằng
+UI hoặc MCP ngoài `ingest.py`, đặt cửa sổ bảo trì không có write trước khi backup.
+
+```sh
+python3 deploy/example-v1/backup.py
+python3 deploy/example-v1/monitor.py
+```
+
+Backup count 28 ở `example-v1-20261125T075050Z` đã được giải nén vào hai
+volume clone, khởi động hai API clone và đối chiếu đủ 28 ID, CHUNKS cùng graph
+context. Để diễn tập lại, tạo **hai volume mới**, giải nén
+`postgres-volume.tar.gz` và `storage.tar.gz` vào volume tương ứng bằng
+`alpine:3.20`, rồi dùng [`compose.restore-gate.yaml`](./compose.restore-gate.yaml)
+để chạy `postgres cognee-1 cognee-2` tại 18200/18202. Overlay dùng volume
+`external: true`, nên không chạy nếu tên volume đã tồn tại và còn dữ liệu cần
+giữ. Sau khi hai API healthy, so status, count, toàn bộ ID trong `manifest.json`
+và Reader recall. Không dùng `docker compose down -v` với production.
+
+Hai LaunchAgent trong [`launchd/`](./launchd/) đã cài tại
+`~/Library/LaunchAgents/`: monitor mỗi 5 phút, backup hằng ngày lúc 00:30
+giờ máy (Asia/Ho_Chi_Minh). Monitor kiểm hai API trực tiếp, gateway, UI, backup
+SHA256 và tuổi backup dưới 24 giờ, cùng dung lượng trống tối thiểu 50 GiB.
+Lần kiểm lỗi đầu tiên ghi `example-v1-monitor.alert`, gửi macOS notification và
+syslog; khi hồi phục, nó xóa cờ và thông báo lại. Log JSON ở
+`~/.config/m-com-brain/example-v1-monitor.log`, log backup ở
+`~/.config/m-com-brain/example-v1-backup.log`; thư mục này mode `0700`.
+Kiểm job bằng `launchctl print gui/$(id -u)/com.mcom.example-v1.monitor`
+và `.backup`. Job backup đã được kickstart thủ công, exit 0, tạo bản count 28
+`example-v1-20261125T081754Z`; nhánh monitor lỗi/hồi phục đã được chạy thử.
+
+## Khi API 1 ngừng hoạt động
+
+Gateway `18100` dùng API 1 chính và API 2 dự phòng. UI và các file credential
+MCP riêng trỏ vào gateway; ingest và monitor dùng hai API trực tiếp
+`18101/18102` để phát hiện bất đồng. Khi API 1 dừng, Reader vẫn đọc được
+count 28 qua gateway và qua MCP; UI trả 200. Đã thử trên production và khởi
+động lại API 1 healthy. Trên clone, Editor ghi một lần qua gateway lúc API 1
+dừng, Reader đọc được và write bị 403; sau khi API 1 trở lại, hai API thấy cùng
+dữ liệu. Với write mất receipt, kiểm status/count/tên dữ liệu trước khi gửi lại.
+
+```sh
+docker compose --env-file deploy/example-v1/.env -f deploy/example-v1/compose.yaml stop cognee-1
+python3 deploy/example-v1/monitor.py --api1 http://127.0.0.1:18100 --skip-backup
+docker compose --env-file deploy/example-v1/.env -f deploy/example-v1/compose.yaml up -d --no-build --no-deps --wait cognee-1
+python3 deploy/example-v1/monitor.py
+```
+
+`--api1` trong dòng kiểm failover đo gateway khi API 1 đã tắt; kiểm bình thường
+dùng giá trị mặc định `18101`. Đây là dự phòng tiến trình API trên cùng host và
+cùng PostgreSQL, không bảo vệ khi host hoặc DB ngừng hoạt động.
