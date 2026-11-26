@@ -32,6 +32,9 @@ new session. Exclude secrets, access tokens, passwords, and raw transcripts.
 The bridge writes synchronously. Inspect the receipt for `status=completed`
 and the expected dataset UUID. If the receipt is missing or unclear, check
 count and content before retrying; a timed-out write may have completed.
+`items_processed` can include items already completed and skipped by incremental
+`cognify`; it does not show how many items were extracted again. Check the
+pipeline's processed/skipped counts before inferring work or future latency.
 Verify with a focused `recall` using `search_type="CHUNKS"` and the same UUID.
 
 ## Scope
