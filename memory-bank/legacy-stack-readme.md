@@ -1,5 +1,9 @@
 # Cognee local: hai instance, một kho memory
 
+Đây là tài liệu lưu trữ của stack cũ trên cổng `42853`. Xem
+[hướng dẫn stack hiện tại](../deploy/multi-dataset/README.md) để cài mới,
+kết nối MCP hoặc gắn repo khác.
+
 Stack này chạy hai Cognee API (`cognee-1`, `cognee-2`) trên cùng Postgres/pgvector và Neo4j. Dữ liệu nguồn nằm trong volume Cognee dùng chung. MCP server kết nối `cognee-1` qua API; Codex và Claude dùng MCP trong phạm vi project này.
 
 Neo4j bật APOC Core qua `NEO4J_PLUGINS`. Healthcheck kiểm tra procedure `apoc.create.addLabels`, mà Cognee cần khi lập chỉ mục graph.
@@ -29,11 +33,11 @@ Mở UI tại `http://cognee.localhost:42853` để trình duyệt dùng cùng h
 
 UI dùng image chính thức đã pin trong `Dockerfile.ui`; một số bundle của image còn cố định `localhost:8000`, nên bước build thay địa chỉ đó bằng `cognee.localhost:18000`. `ui-proxy` chỉ phục vụ truy cập API từ container UI và không mở cổng ra host.
 
-Dataset `example-backend-server-v1-memory-5dcec5f9` có [service riêng bật ACL](./deploy/example-v1/README.md)
+Dataset `example-backend-server-v1-memory-5dcec5f9` có [service riêng bật ACL](../deploy/example-v1/README.md)
 và ba tài khoản Owner/Editor/Reader trên cùng máy. UI riêng ở
 `http://example-memory.localhost:42854`; tài khoản và mật khẩu của service này
 khác stack UI mặc định ở `42853`.
-[Đánh giá mới nhất](./memory-bank/example-v1-assessment.md) xác nhận gate cho
+[Đánh giá tại thời điểm triển khai](./example-v1-assessment.md) xác nhận gate cho
 một dataset trên localhost và giữ quyết định NO-GO với dịch vụ dùng chung.
 
 Các cổng chỉ bind trên `127.0.0.1`; API hiện chạy chế độ một người dùng không xác thực. Không public các cổng này ra mạng ngoài nếu chưa thêm xác thực và TLS.
@@ -89,6 +93,9 @@ Không có MCP/plugin Cognee nào được cài vào cấu hình global. File `.
 
 ## Áp dụng cho project khác trên cùng máy
 
+Script trong repo hiện cấu hình kết nối đến shared memory. Dùng lệnh trong
+[hướng dẫn gắn repo khác](../deploy/multi-dataset/README.md#attach-another-repository).
+
 Từ thư mục `m-com-brain`, chạy với đường dẫn project đích:
 
 ```bash
@@ -115,4 +122,4 @@ claude mcp get cognee
 
 Thoát hai phiên đầu sau khi xác nhận rồi chạy các lệnh `mcp get`. Cả hai phải trỏ tới `http://127.0.0.1:18001/mcp`; Claude báo `Connected` sau khi bạn chấp nhận server. Cognee stack trong repo này phải đang chạy trên cùng máy. Dataset được in bởi script (hoặc tên bạn chọn) được tạo khi ghi lần đầu. Để kiểm tra, yêu cầu Claude hoặc Codex lưu một câu thử vào dataset đó, đọc lại bằng `recall`, rồi mở phiên mới và hỏi lại nội dung vừa lưu.
 
-Concept đã chốt và kế hoạch phân quyền cho dịch vụ dùng chung nằm trong [`memory-bank/`](./memory-bank/README.md). Tài liệu này là đề xuất để review; stack hiện tại chưa bật xác thực hoặc access control.
+Concept đã chốt và kế hoạch phân quyền cho dịch vụ dùng chung nằm trong [`memory-bank/`](./README.md). Tại thời điểm viết hướng dẫn này, stack `42853` chưa bật xác thực hoặc access control.

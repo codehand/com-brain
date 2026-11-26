@@ -1,5 +1,8 @@
 # Dịch vụ riêng cho example backend server v1
 
+Đây là tài liệu lưu trữ của stack trên cổng `42854`. Dịch vụ hiện tại dùng
+[shared memory trên cổng 42864](../multi-dataset/README.md).
+
 Triển khai ngày 2026-11-24 theo yêu cầu cấp ba tài khoản production có quyền
 Owner/Editor/Reader thật cho một dataset. Service này chạy song song với stack
 `m-com-brain` cũ; không chuyển hai dataset còn lại hoặc thay đổi MCP cũ.

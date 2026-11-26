@@ -2,7 +2,15 @@
 
 The active service is `mcom-shared-memory`, with two Cognee APIs, one PostgreSQL
 database, and one UI. It contains three datasets and uses dataset ACLs for the
-Owner and Reader accounts. See the [operations runbook](deploy/multi-dataset/README.md).
+Owner and Reader accounts.
+
+## Get started
+
+- [Set up an empty local instance](deploy/multi-dataset/README.md#first-time-setup) to try the UI and MCP with a new dataset.
+- [Restore or move the existing instance](deploy/multi-dataset/README.md#restore-on-a-new-host) to keep its datasets, user accounts and permissions.
+- [Connect Codex or Claude](deploy/multi-dataset/README.md#connect-codex-or-claude) and [attach another repository](deploy/multi-dataset/README.md#attach-another-repository).
+
+## Existing deployment
 
 | Service | Local address |
 | --- | --- |
@@ -18,7 +26,7 @@ Owner and Reader accounts. See the [operations runbook](deploy/multi-dataset/REA
 
 New project memories can increase these counts after cutover.
 
-Start or check the service from the repository root:
+On a prepared host, start or check the deployed service from the repository root.
 
 ```sh
 docker compose --env-file deploy/multi-dataset/.env -f deploy/multi-dataset/compose.yaml up -d --no-build --wait

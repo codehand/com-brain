@@ -7,6 +7,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from uuid import UUID
 
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
@@ -144,7 +145,14 @@ def default_dataset(target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path, help="Existing target project directory")
-    parser.add_argument("dataset", nargs="?", help="Existing shared dataset name (default: derived from the project path)")
+    parser.add_argument(
+        "dataset", nargs="?",
+        help="Existing shared dataset name (default: derived from the project path)",
+    )
+    parser.add_argument(
+        "--dataset-id", type=UUID,
+        help="UUID of an already provisioned dataset (requires its name)",
+    )
     args = parser.parse_args()
 
     if not args.project.is_dir():
@@ -152,12 +160,14 @@ def main():
     target = args.project.resolve()
     if target == SOURCE_ROOT:
         parser.error("target must be a different project")
+    if args.dataset_id and not args.dataset:
+        parser.error("--dataset-id requires the dataset name")
     dataset = args.dataset or default_dataset(target)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", dataset):
         parser.error("dataset must use letters, digits, dots, underscores or hyphens")
-    if dataset not in DATASETS:
-        parser.error(f"dataset {dataset!r} is not provisioned on shared memory; grant it first")
-    dataset_id = DATASETS[dataset]
+    dataset_id = str(args.dataset_id) if args.dataset_id else DATASETS.get(dataset)
+    if not dataset_id:
+        parser.error(f"dataset {dataset!r} has no built-in UUID; provision it and pass --dataset-id")
 
     skill_template = read_text(SOURCE_ROOT / ".agents/skills/cognee-memory/SKILL.md")
     skill_text = skill_template.replace("m-com-brain", dataset).replace(
