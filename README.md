@@ -10,11 +10,13 @@ Owner and Reader accounts. See the [operations runbook](deploy/multi-dataset/REA
 | Gateway API | `http://shared-memory.localhost:18110` |
 | API 1 / API 2 | `http://127.0.0.1:18111` / `http://127.0.0.1:18112` |
 
-| Dataset | UUID | Items after cutover note |
+| Dataset | UUID | Items migrated |
 | --- | --- | ---: |
 | `example-backend-server-v1-memory-5dcec5f9` | `169b69f8-901a-521d-bc14-f6483c8d072c` | 28 |
 | `codex-smoke-test` | `c636655f-de91-5077-a428-32aacf50022d` | 2 |
-| `m-com-brain` | `3c37a4ee-ace8-5f28-bfa0-eecb2dfa3892` | 19 |
+| `m-com-brain` | `3c37a4ee-ace8-5f28-bfa0-eecb2dfa3892` | 18 |
+
+New project memories can increase these counts after cutover.
 
 Start or check the service from the repository root:
 

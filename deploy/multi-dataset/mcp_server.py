@@ -7,7 +7,7 @@ Cognee remains the authority for read/write permissions.
 
 import asyncio
 import os
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastmcp import FastMCP
@@ -79,7 +79,11 @@ async def recall(
     top_k: int = 10,
     only_context: bool = False,
 ) -> list[dict]:
-    """Search the allowed dataset with CHUNKS or GRAPH_COMPLETION."""
+    """Search one dataset. Use CHUNKS for project facts and complete lists.
+
+    GRAPH_COMPLETION is exploratory: graph retrieval can omit relevant records.
+    Its call uses a fresh session so prior answers do not enter the context.
+    """
     selected = checked_dataset_id(dataset_id)
     if not query.strip():
         raise ValueError("query must not be empty")
@@ -91,6 +95,8 @@ async def recall(
                "datasetIds": [selected], "topK": top_k}
     if search_type == "GRAPH_COMPLETION":
         payload["onlyContext"] = only_context
+        payload["scope"] = "graph"
+        payload["sessionId"] = str(uuid4())
     async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=5)) as client:
         response = await client.post(f"{API_URL}/api/v1/recall",
                                      headers=headers(), json=payload)
@@ -104,13 +110,19 @@ async def recall(
         if not isinstance(hit, dict) or hit.get("dataset_id") != selected:
             raise RuntimeError("Recall returned a hit outside the requested dataset")
         metadata = hit.get("metadata") or {}
-        hits.append({
+        output = {
             "text": hit.get("text"),
             "dataset_id": selected,
             "data_id": metadata.get("data_id"),
             "score": hit.get("score"),
             "search_type": hit.get("search_type"),
-        })
+        }
+        if search_type == "GRAPH_COMPLETION":
+            output["caution"] = (
+                "Graph retrieval can omit relevant records; verify factual or complete "
+                "answers against CHUNKS. This call did not reuse prior conversation."
+            )
+        hits.append(output)
     return hits
 
 

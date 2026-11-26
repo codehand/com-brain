@@ -18,9 +18,8 @@ pgvector, graph schemas, and storage. All host ports bind `127.0.0.1`.
 The two imported datasets have new UUIDs and data item IDs. Every source text
 item's MD5 content hash was matched before and after import; both datasets
 were cognified, and Reader `CHUNKS` search returned results on both APIs. The
-empty old dataset that duplicated the example-v1 name was not imported. One
-cutover decision was written to the new `m-com-brain` dataset afterward, so its
-current count at handoff is 19.
+empty old dataset that duplicated the example-v1 name was not imported.
+Operational notes written after cutover increase the live `m-com-brain` count.
 
 ## Accounts and MCP
 
@@ -51,6 +50,22 @@ The repository's `.codex/config.toml` and `.mcp.json` point the `cognee` entry
 at this bridge. Existing Codex/Claude sessions must be restarted to pick up
 the new configuration. The example backend project was also updated to use
 this bridge while retaining its example-v1 UUID.
+
+### Recall reliability
+
+Use `CHUNKS` for factual project lookup. For complete lists, run several
+targeted queries and reconcile the returned records and commit dates; one broad
+semantic query may still miss an item. In the example-v1 dataset, a broad
+GRAPH_COMPLETION question about HTTP routes retrieved only old `/health` and
+`/version` nodes even with `top_k=20`, while targeted graph queries found the
+new login and user routes. A broad CHUNKS query also missed the login route;
+an explicit auth/users query found it. Do not treat one completion answer as an
+exhaustive inventory.
+
+The bridge uses a fresh session for every GRAPH_COMPLETION call and passes
+`scope=graph`, so earlier questions and answers cannot appear in the next
+graph context. It returns a caution with graph results. Existing MCP processes
+must restart to load this bridge change.
 
 ## Start, inspect, and back up
 

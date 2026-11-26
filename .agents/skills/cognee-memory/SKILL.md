@@ -16,6 +16,13 @@ search_type="CHUNKS")` before relying on a past project decision, preference,
 or conversation fact. Ask a focused question. Treat an empty result as absence
 of evidence, not proof that a decision never existed.
 
+For a complete list, such as routes or dependencies, make several targeted
+CHUNKS queries and reconcile results across records and commit dates. One
+semantic query can miss relevant items. GRAPH_COMPLETION is exploratory: its
+retrieval can favor older records and omit newer facts. Verify any factual
+answer against CHUNKS. The bridge gives each GRAPH_COMPLETION call a fresh
+session so an earlier answer does not enter its context.
+
 ## Remember
 
 For a confirmed, durable fact, call
