@@ -4,6 +4,8 @@ FROM python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54d
 COPY --from=ui-base /app/.next /app/.next
 COPY patch-ui.py /tmp/patch-ui.py
 ARG COGNEE_PUBLIC_API_URL
+ARG COGNEE_UI_ORIGIN=http://example-memory.localhost:42854
+ENV COGNEE_UI_ORIGIN=$COGNEE_UI_ORIGIN
 RUN test -n "$COGNEE_PUBLIC_API_URL" \
     && find /app/.next -type f -name '*.js' -exec sed -i \
     "s#http://localhost:8000#$COGNEE_PUBLIC_API_URL#g" {} + \

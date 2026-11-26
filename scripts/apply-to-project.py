@@ -10,11 +10,16 @@ from pathlib import Path
 
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
-MCP_URL = "http://127.0.0.1:18001/mcp"
+MCP_COMMAND = str(SOURCE_ROOT / "deploy/multi-dataset/mcp-run.sh")
+DATASETS = {
+    "example-backend-server-v1-memory-5dcec5f9": "169b69f8-901a-521d-bc14-f6483c8d072c",
+    "codex-smoke-test": "c636655f-de91-5077-a428-32aacf50022d",
+    "m-com-brain": "3c37a4ee-ace8-5f28-bfa0-eecb2dfa3892",
+}
 SKILL_NAME = "cognee-memory"
 PROMPT_START = "<!-- cognee-project-memory:start -->"
 PROMPT_END = "<!-- cognee-project-memory:end -->"
-APPROVED_TOOLS = ("remember", "recall", "cognify_status")
+APPROVED_TOOLS = ("remember", "recall", "dataset_count")
 
 
 def read_text(path):
@@ -38,9 +43,9 @@ def updated_codex_config(path):
 
     additions = []
     if server is None:
-        additions.append(f'[mcp_servers.cognee]\nurl = "{MCP_URL}"')
-    elif not re.search(r'^\s*url\s*=\s*[\"\']' + re.escape(MCP_URL) + r'[\"\']\s*$', server, re.M):
-        raise ValueError(f"{path}: existing Cognee URL differs from {MCP_URL}")
+        additions.append(f'[mcp_servers.cognee]\ncommand = "{MCP_COMMAND}"')
+    elif not re.search(r'^\s*command\s*=\s*[\"\']' + re.escape(MCP_COMMAND) + r'[\"\']\s*$', server, re.M):
+        raise ValueError(f"{path}: existing Cognee command differs from {MCP_COMMAND}")
 
     for tool in APPROVED_TOOLS:
         name = f"mcp_servers.cognee.tools.{tool}"
@@ -78,7 +83,7 @@ def updated_mcp_config(path):
     servers = config.setdefault("mcpServers", {})
     if not isinstance(servers, dict):
         raise ValueError(f"{path}: mcpServers must be an object")
-    expected = {"type": "http", "url": MCP_URL}
+    expected = {"command": MCP_COMMAND}
     if "cognee" in servers and servers["cognee"] != expected:
         raise ValueError(f"{path}: existing Cognee server differs")
     servers["cognee"] = expected
@@ -139,7 +144,7 @@ def default_dataset(target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path, help="Existing target project directory")
-    parser.add_argument("dataset", nargs="?", help="Dataset shared by Claude and Codex (default: derived from the project path)")
+    parser.add_argument("dataset", nargs="?", help="Existing shared dataset name (default: derived from the project path)")
     args = parser.parse_args()
 
     if not args.project.is_dir():
@@ -150,11 +155,15 @@ def main():
     dataset = args.dataset or default_dataset(target)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", dataset):
         parser.error("dataset must use letters, digits, dots, underscores or hyphens")
+    if dataset not in DATASETS:
+        parser.error(f"dataset {dataset!r} is not provisioned on shared memory; grant it first")
+    dataset_id = DATASETS[dataset]
 
     skill_template = read_text(SOURCE_ROOT / ".agents/skills/cognee-memory/SKILL.md")
-    skill_text = skill_template.replace("m-com-brain", dataset)
+    skill_text = skill_template.replace("m-com-brain", dataset).replace(
+        DATASETS["m-com-brain"], dataset_id)
     prompt_template = read_text(SOURCE_ROOT / "scripts/templates/cognee-project-prompt.md")
-    prompt = prompt_template.replace("{{DATASET}}", dataset)
+    prompt = prompt_template.replace("{{DATASET}}", dataset).replace("{{DATASET_ID}}", dataset_id)
 
     # Resolve every conflict before writing any file.
     skill_path, claude_link = validate_skill_destination(target, skill_text)
@@ -173,7 +182,7 @@ def main():
     if claude_link is not None:
         claude_link.parent.mkdir(parents=True, exist_ok=True)
         claude_link.symlink_to("../../.agents/skills/cognee-memory", target_is_directory=True)
-    print(f"Cognee project integration ready: {target} (dataset={dataset})")
+    print(f"Cognee project integration ready: {target} (dataset={dataset}, id={dataset_id})")
     print("Open new Codex and Claude sessions in the target project to trust it and approve its MCP server.")
 
 

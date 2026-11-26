@@ -1,0 +1,150 @@
+name: mcom-shared-memory
+
+x-cognee-env: &cognee-env
+  ENV: prod
+  ENABLE_BACKEND_ACCESS_CONTROL: "true"
+  REQUIRE_AUTHENTICATION: "true"
+  HASH_API_KEY: "true"
+  DB_PROVIDER: postgres
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: cognee
+  DB_USERNAME: cognee
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  VECTOR_DB_PROVIDER: pgvector
+  VECTOR_DB_HOST: postgres
+  VECTOR_DB_PORT: "5432"
+  VECTOR_DB_NAME: cognee
+  VECTOR_DB_USERNAME: cognee
+  VECTOR_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  VECTOR_DATASET_DATABASE_HANDLER: pgvector
+  GRAPH_DATABASE_PROVIDER: postgres_demo
+  GRAPH_DATABASE_HOST: postgres
+  GRAPH_DATABASE_PORT: "5432"
+  GRAPH_DATABASE_NAME: cognee
+  GRAPH_DATABASE_USERNAME: cognee
+  GRAPH_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  GRAPH_DATASET_DATABASE_HANDLER: postgres_graph_shared
+  DATABASE_MAX_LRU_CACHE_SIZE: "12"
+  POOL_ARGS: '{"pool_size":2,"max_overflow":2,"pool_timeout":30,"pool_pre_ping":true,"pool_recycle":280}'
+  GRAPH_POOL_ARGS: '{"pool_size":1,"max_overflow":1,"pool_timeout":30,"pool_pre_ping":true,"pool_recycle":280}'
+  VECTOR_POOL_ARGS: '{"pool_size":1,"max_overflow":0,"pool_timeout":30,"pool_pre_ping":true,"pool_recycle":280}'
+  GRAPH_UI_MAX_NODES: "2000"
+  GRAPH_UI_MAX_EDGES: "4000"
+  DATA_ROOT_DIRECTORY: /cognee-storage/data
+  SYSTEM_ROOT_DIRECTORY: /cognee-storage/system
+  HF_HOME: /cognee-storage/cache/huggingface
+  EMBEDDING_PROVIDER: fastembed
+  EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+  EMBEDDING_DIMENSIONS: "384"
+  LLM_PROVIDER: openai
+  LLM_MODEL: gpt-5.6-sol
+  LLM_ENDPOINT: http://host.docker.internal:18080/openai
+  LLM_API_KEY: ${CPW_KEY_HUMAN:?Set CPW_KEY_HUMAN in .env}
+  LLM_INSTRUCTOR_MODE: responses_tools
+  STRUCTURED_OUTPUT_FRAMEWORK: instructor
+  PGGRAPH_CPW_RESPONSES: "1"
+  PGGRAPH_CPW_DEADLINE_SECONDS: "60"
+  PGGRAPH_CPW_SDK_TIMEOUT_SECONDS: "55"
+  COGNEE_STALE_RUN_RECOVERY_MIN_AGE_SECONDS: "15"
+  COGNEE_STALE_RUN_RECOVERY_POLL_SECONDS: "5"
+  DEFAULT_USER_EMAIL: example-v1-system@example.com
+  DEFAULT_USER_PASSWORD: ${DEFAULT_USER_PASSWORD:?Set DEFAULT_USER_PASSWORD in .env}
+  FASTAPI_USERS_JWT_SECRET: ${FASTAPI_USERS_JWT_SECRET:?Set FASTAPI_USERS_JWT_SECRET in .env}
+  CORS_ALLOWED_ORIGINS: http://shared-memory.localhost:42864,http://127.0.0.1:42864,http://localhost:42864
+
+x-api: &api
+  image: mcom-pggraph-cpw-responses:sdk55-f01
+  build:
+    context: ../../poc/postgres-graph
+    dockerfile: Dockerfile.hardening
+    args:
+      PGGRAPH_REMEMBER_PROFILE: "1"
+      PGGRAPH_COGNIFY_COORDINATION: "1"
+      PGGRAPH_ROLLBACK_FENCING: "1"
+      PGGRAPH_SIGKILL_RECOVERY: "1"
+      PGGRAPH_CPW_RESPONSES: "1"
+  restart: unless-stopped
+  environment: *cognee-env
+  volumes:
+    - cognee_storage:/cognee-storage
+  healthcheck:
+    test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8000/health"]
+    interval: 20s
+    timeout: 8s
+    retries: 8
+    start_period: 90s
+
+services:
+  postgres:
+    image: pgvector/pgvector@sha256:7d0a41464797aeb9862dfdc0bbf1526b82cfd324cdd8036df19e3545f4a9ccb8
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cognee
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: cognee
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    command: ["postgres", "-c", "max_connections=100", "-c", "statement_timeout=30000", "-c", "log_lock_waits=on", "-c", "client_connection_check_interval=1s"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cognee -d cognee"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  cognee-1:
+    <<: *api
+    ports:
+      - "127.0.0.1:18111:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cognee-2:
+    <<: *api
+    ports:
+      - "127.0.0.1:18112:8000"
+    depends_on:
+      cognee-1:
+        condition: service_healthy
+
+  ui-proxy:
+    image: nginx@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18110:18110"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      default:
+        aliases:
+          - shared-memory.localhost
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:18110/health"]
+      interval: 20s
+      timeout: 8s
+      retries: 8
+
+  frontend:
+    build:
+      context: ../example-v1
+      dockerfile: Dockerfile.ui
+      args:
+        COGNEE_PUBLIC_API_URL: http://shared-memory.localhost:18110
+        COGNEE_UI_ORIGIN: http://shared-memory.localhost:42864
+    restart: unless-stopped
+    environment:
+      COGNEE_BACKEND_URL: http://shared-memory.localhost:18110
+    ports:
+      - "127.0.0.1:42864:3000"
+    depends_on:
+      ui-proxy:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+    external: true
+    name: mcom-shared-memory-postgres
+  cognee_storage:
+    external: true
+    name: mcom-shared-memory-storage

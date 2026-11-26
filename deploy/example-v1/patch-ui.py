@@ -8,6 +8,7 @@ import re
 
 ROOT = Path(os.environ.get("EXAMPLE_V1_UI_CHUNKS", "/app/.next/static/chunks"))
 SERVER_ROOT = Path(os.environ.get("EXAMPLE_V1_UI_SERVER", "/app/.next/server/chunks"))
+UI_ORIGIN = os.environ.get("COGNEE_UI_ORIGIN", "http://example-memory.localhost:42854")
 
 
 def replace_once(text, old, new, label):
@@ -111,7 +112,7 @@ def patch_logout():
     text = path.read_text()
     text = replace_once(
         text, 'new URL("/local-login",e.url)',
-        'new URL("/local-login","http://example-memory.localhost:42854")',
+        f'new URL("/local-login","{UI_ORIGIN}")',
         "local signout redirect")
     text = replace_once(
         text, 'r.cookies.set("fastapiusersauth","",{maxAge:0,path:"/"})',
