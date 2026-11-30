@@ -1,0 +1,121 @@
+{
+  "uid": "mcom-shared-memory-traffic",
+  "title": "Shared Memory · Lưu lượng API",
+  "description": "Request từ MCP và HTTP client qua gateway. Số liệu được ghi khi request kết thúc.",
+  "tags": ["shared-memory", "api"],
+  "schemaVersion": 41,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {"from": "now-24h", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "operation",
+        "label": "Thao tác",
+        "type": "query",
+        "datasource": {"type": "prometheus", "uid": "cpw-prometheus"},
+        "query": "label_values(shared_memory_http_requests_total{job=\"mcom-shared-memory\"}, operation)",
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {"text": "All", "value": "$__all"}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Tổng lượt gọi",
+      "datasource": {"type": "prometheus", "uid": "cpw-prometheus"},
+      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 4},
+      "fieldConfig": {"defaults": {"decimals": 0}},
+      "options": {"graphMode": "none", "colorMode": "none"},
+      "targets": [
+        {"refId": "A", "instant": true, "range": false,
+         "expr": "sum(increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\"}[$__range]))"}
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Phản hồi 4xx",
+      "datasource": {"type": "prometheus", "uid": "cpw-prometheus"},
+      "gridPos": {"x": 8, "y": 0, "w": 8, "h": 4},
+      "fieldConfig": {"defaults": {"decimals": 0, "color": {"mode": "fixed", "fixedColor": "orange"}}},
+      "options": {"graphMode": "none", "colorMode": "value"},
+      "targets": [
+        {"refId": "A", "instant": true, "range": false,
+         "expr": "sum(increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\",status_class=\"4xx\"}[$__range]))"}
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Phản hồi 5xx",
+      "datasource": {"type": "prometheus", "uid": "cpw-prometheus"},
+      "gridPos": {"x": 16, "y": 0, "w": 8, "h": 4},
+      "fieldConfig": {"defaults": {"decimals": 0, "color": {"mode": "fixed", "fixedColor": "red"}}},
+      "options": {"graphMode": "none", "colorMode": "value"},
+      "targets": [
+        {"refId": "A", "instant": true, "range": false,
+         "expr": "sum(increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\",status_class=\"5xx\"}[$__range]))"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Lượt gọi theo thao tác",
+      "datasource": {"type": "prometheus", "uid": "cpw-prometheus"},
+      "gridPos": {"x": 0, "y": 4, "w": 14, "h": 9},
+      "fieldConfig": {"defaults": {"min": 0, "unit": "suffix: lượt/phút", "custom": {"fillOpacity": 14}}},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"refId": "A", "legendFormat": "{{operation}}",
+         "expr": "(60 * sum by (operation) (rate(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\"}[$__rate_interval]))) > 0"}
+      ]
+    },
+    {
+      "id": 5,
+      "type": "bargauge",
+      "title": "Tổng lượt theo thao tác",
+      "datasource": {"type": "prometheus", "uid": "cpw-prometheus"},
+      "gridPos": {"x": 14, "y": 4, "w": 10, "h": 9},
+      "fieldConfig": {"defaults": {"min": 0, "decimals": 0, "color": {"mode": "palette-classic"}}},
+      "options": {"orientation": "horizontal", "displayMode": "basic"},
+      "targets": [
+        {"refId": "A", "instant": true, "range": false, "legendFormat": "{{operation}}",
+         "expr": "sort_desc(sum by (operation) (increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\"}[$__range]))) > 0"}
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Độ trễ p95 theo thao tác",
+      "description": "Đo tại gateway, từ lúc nhận request đến khi gửi xong phản hồi.",
+      "datasource": {"type": "prometheus", "uid": "cpw-prometheus"},
+      "gridPos": {"x": 0, "y": 13, "w": 14, "h": 9},
+      "fieldConfig": {"defaults": {"min": 0, "unit": "s"}},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"refId": "A", "legendFormat": "{{operation}}",
+         "expr": "histogram_quantile(0.95, sum by (operation, le) (rate(shared_memory_http_request_duration_seconds_bucket{job=\"mcom-shared-memory\",operation=~\"$operation\"}[$__rate_interval])))"}
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Phản hồi theo nhóm HTTP",
+      "datasource": {"type": "prometheus", "uid": "cpw-prometheus"},
+      "gridPos": {"x": 14, "y": 13, "w": 10, "h": 9},
+      "fieldConfig": {"defaults": {"min": 0, "unit": "suffix: lượt/phút", "custom": {"fillOpacity": 14}}},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"refId": "A", "legendFormat": "{{status_class}}",
+         "expr": "(60 * sum by (status_class) (rate(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\"}[$__rate_interval]))) > 0"}
+      ]
+    }
+  ]
+}

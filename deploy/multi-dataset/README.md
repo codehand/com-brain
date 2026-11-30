@@ -258,6 +258,35 @@ By default it writes to `~/.config/m-com-brain/backups/shared-memory-<UTC timest
 SHA256 and age. On the existing host, LaunchAgents schedule monitor every five
 minutes and backup daily at 00:30 local time.
 
+### API traffic in Grafana
+
+The gateway publishes Prometheus metrics at `http://127.0.0.1:18113/metrics`.
+It counts completed `/api/v1/` requests from MCP and HTTP clients by operation
+and HTTP status class, and records gateway request duration in seconds. Common
+routes have named operations such as `remember`, `recall`, `get_data`,
+`dataset_count` and `update`. Other routes are grouped by HTTP method.
+Metrics use fixed labels and contain no dataset IDs, queries, bodies or keys.
+
+The counters cover requests through port `18110`. Browser calls identified by
+the local Shared Memory UI's Origin or Referer, CORS preflights, health probes,
+and requests sent directly to ports `18111` or `18112` are outside this count.
+Counters start at zero on a gateway restart. Prometheus retains earlier samples
+according to its retention setting.
+
+On the existing OrbStack host, add this job under `scrape_configs` in the
+local Coding Proxy Prometheus config and reload Prometheus.
+
+```yaml
+- job_name: mcom-shared-memory
+  static_configs:
+    - targets: ["host.docker.internal:18113"]
+```
+
+Import [grafana-traffic.json](grafana-traffic.json) into the existing Grafana
+with Prometheus datasource UID `cpw-prometheus`. Use the **Thao tác** filter
+and the time range to see the request count, 4xx and 5xx responses, and p95
+latency for a specific operation.
+
 ## Restore on a new host
 
 Use a separate host or Docker daemon with all four shared-memory ports free.
