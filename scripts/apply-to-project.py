@@ -85,9 +85,11 @@ def updated_mcp_config(path):
     if not isinstance(servers, dict):
         raise ValueError(f"{path}: mcpServers must be an object")
     expected = {"command": MCP_COMMAND}
-    if "cognee" in servers and servers["cognee"] != expected:
+    existing = servers.setdefault("cognee", expected)
+    if (not isinstance(existing, dict)
+            or {key: value for key, value in existing.items() if key != "env"} != expected
+            or not isinstance(existing.get("env", {}), dict)):
         raise ValueError(f"{path}: existing Cognee server differs")
-    servers["cognee"] = expected
     return json.dumps(config, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -193,6 +195,7 @@ def main():
         claude_link.parent.mkdir(parents=True, exist_ok=True)
         claude_link.symlink_to("../../.agents/skills/cognee-memory", target_is_directory=True)
     print(f"Cognee project integration ready: {target} (dataset={dataset}, id={dataset_id})")
+    print("Check that the project's MCP credential file includes this UUID in COGNEE_DATASET_IDS.")
     print("Open new Codex and Claude sessions in the target project to trust it and approve its MCP server.")
 
 

@@ -170,29 +170,53 @@ receipt, reconcile count and content before retrying.
 ### Attach another repository
 
 1. Choose a dataset in [the table above](#shared-memory-service-on-port-42864)
-   or create one via `POST /api/v1/datasets` as its intended Owner. For an
-   existing member of the same tenant, grant access via
+   or create a new one through the [shared gateway's API docs](http://127.0.0.1:18110/docs).
+   On the current deployment, `example-v1-owner-4e27909a@example.com` can
+   create a dataset through this API. The [Datasets page](http://shared-memory.localhost:42864/datasets)
+   lists and filters existing datasets and has no create action. After creating
+   a dataset in the API docs, refresh that page to see it.
+
+   In the API docs, call `POST /api/v1/auth/login` with the Owner email as
+   `username` and its password. Paste the returned `access_token` into
+   **Authorize → BearerAuth**. Use `GET /api/v1/users/me` to check that the
+   response contains the intended email, then call `POST /api/v1/datasets`
+   with `{"name":"my-project-memory"}`. HTTP 200 returns the dataset's `id`
+   and `ownerId`. Save the `id` as `DATASET_ID` for the project setup below.
+
+2. For an existing member of the same tenant, grant access via
    `POST /api/v1/permissions/datasets/{principal_id}?permission_name=read`
    with the member's user UUID as `principal_id` and `["<dataset UUID>"]` as
    the JSON body. Grant additional `write`, `delete`, or `share` permissions
    individually as needed. Check that the dataset appears in
-   `GET /api/v1/datasets` under the intended account, then add its UUID to
-   that client's `COGNEE_DATASET_IDS`. The bridge checks this list and Cognee
-   enforces the account's ACL.
-2. From the shared-memory repository, generate the project configuration with
-   the target directory and the dataset name. For a dataset created on your
-   host, supply the UUID returned by the API.
+   `GET /api/v1/datasets` under the intended account.
+
+   The scheduled checks expect the deployment's current dataset inventory.
+   To include a new dataset in those checks, coordinate the inventory update
+   in `monitor.py` and `backup.py` with its read grant to the shared Reader.
+   The cold-backup check also requires completed processing on every dataset
+   in that inventory.
+
+3. From the shared-memory repository, generate the project configuration with
+   the target directory and the dataset name. For the new dataset, also
+   supply the UUID returned by the API.
 
    ```sh
    ./scripts/apply-to-project.py /path/to/other-repo codex-smoke-test
-   ./scripts/apply-to-project.py /path/to/other-repo local-memory --dataset-id "$DATASET_ID"
+   ./scripts/apply-to-project.py /path/to/other-repo my-project-memory --dataset-id "$DATASET_ID"
    ```
 
    Run the command for your chosen dataset. It adds the project skill,
    instructions and MCP entries, and stops if existing Cognee settings
-   conflict. Select the target principal's credential file in the generated
-   client configuration if it differs from the default. Open Codex or Claude
-   in the target repository and verify `dataset_count` using the assigned UUID.
+   conflict. Set `SHARED_MEMORY_MCP_CREDENTIAL_FILE` in both MCP configs to
+   select a project-specific credential, or edit the default Owner credential
+   if all clients that use it should have the same dataset list. See
+   [Connect Codex or Claude](#connect-codex-or-claude) for the env file format
+   and configuration keys. The selected file must include the project's UUID
+   in `COGNEE_DATASET_IDS`, even when the account already has access in Cognee.
+   If the MCP process says it is not allowed to access the dataset, check
+   that list and restart the client after updating it. Verify the result with
+   `dataset_count` in a new session opened in the target repository.
+   For a new dataset, a count of `0` and an empty `recall` result are expected.
 
 ### Recall reliability
 

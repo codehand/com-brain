@@ -105,6 +105,14 @@ async def recall(
     result = response.json()
     if not isinstance(result, list):
         raise RuntimeError("Unexpected recall response shape")
+    # Cognee sends a system notice in place of hits while an empty dataset warms up.
+    if len(result) == 1 and isinstance(result[0], dict):
+        notice = result[0]
+        if (notice.get("source") == "system"
+                and notice.get("status") == "memory_warming_up"
+                and notice.get("datapoint_count") == 0
+                and "dataset_id" not in notice):
+            return []
     hits = []
     for hit in result:
         if not isinstance(hit, dict) or hit.get("dataset_id") != selected:
