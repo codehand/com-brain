@@ -123,9 +123,14 @@ disposable dataset, which Owner then deleted.
 `shared-memory-reader.env` for a Reader client. The files hold distinct API
 keys, the gateway URL, and the three
 allowed UUIDs; each is mode `0600`. No key or password is committed. The bridge
-offers `remember(data, dataset_id)`, `recall(query, dataset_id, ...)`, and
-`dataset_count(dataset_id)`. Always pass UUIDs. When a write has no completed
-receipt, reconcile count and content before retrying.
+offers `remember(data, dataset_id, node_set=None)`,
+`recall(query, dataset_id, ...)`, and `dataset_count(dataset_id)`. Always
+pass dataset UUIDs. Every MCP write has at least one node set. Pass a stable
+group such as `node_set=["architecture"]` to organize notes in the graph's
+**Sources** filter. Omitted or empty lists use `project-memory`. The bridge
+forwards the group names to Cognee as separate multipart form values.
+When a write has no completed receipt, reconcile count and content before
+retrying.
 
 ### Connect Codex or Claude
 
@@ -265,7 +270,9 @@ It counts completed `/api/v1/` requests from MCP and HTTP clients by operation
 and HTTP status class, and records gateway request duration in seconds. Common
 routes have named operations such as `remember`, `recall`, `get_data`,
 `dataset_count` and `update`. Other routes are grouped by HTTP method.
-Metrics use fixed labels and contain no dataset IDs, queries, bodies or keys.
+The gateway also counts requests per dataset UUID using the datasets
+Cognee authorized while handling the request. The authorized dataset list
+populates the filter by name. Metrics omit request queries, bodies and keys.
 
 The counters cover requests through port `18110`. Browser calls identified by
 the local Shared Memory UI's Origin or Referer, CORS preflights, health probes,
@@ -283,9 +290,22 @@ local Coding Proxy Prometheus config and reload Prometheus.
 ```
 
 Import [grafana-traffic.json](grafana-traffic.json) into the existing Grafana
-with Prometheus datasource UID `cpw-prometheus`. Use the **Thao tác** filter
-and the time range to see the request count, 4xx and 5xx responses, and p95
-latency for a specific operation.
+with Prometheus datasource UID `cpw-prometheus`. Use **Dataset**, **Thao tác**
+and the time range to see request counts, 4xx and 5xx responses, and p95
+latency. The dataset filter lists names observed within the selected time
+range. **All** uses the gateway-wide counters and counts each request once.
+A request involving several authorized datasets counts once under each.
+Calls that fail before dataset authorization contribute to the gateway-wide
+counters. Dataset-level history starts when the feature is deployed.
+Attribution tracks up to 16 datasets per response and up to 64 distinct
+datasets per gateway process.
+
+For an existing deployment, rebuild the API image with `shared_compose build
+cognee-1` and start the replicas with the new image one at a time, standby
+first. Validate and reload the gateway with
+`docker compose exec ui-proxy nginx -g 'load_module modules/ngx_http_js_module.so;' -s reload`
+using the shared deployment's Compose config and env file. Re-import the
+dashboard with the same UID to expose the new filter.
 
 ## Restore on a new host
 

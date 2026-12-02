@@ -40,18 +40,27 @@ def headers() -> dict[str, str]:
 
 
 @mcp.tool()
-async def remember(data: str, dataset_id: str) -> dict:
-    """Store text in the allowed dataset. Never retry a write without reconciling its outcome."""
+async def remember(data: str, dataset_id: str, node_set: list[str] | None = None) -> dict:
+    """Store text under one or more named groups. Defaults to ["project-memory"].
+
+    Pass meaningful groups such as ["architecture"] or ["development"].
+    Never retry a write without reconciling its outcome.
+    """
     selected = checked_dataset_id(dataset_id)
     if not data or len(data) > 100_000:
         raise ValueError("data must contain 1 to 100000 characters")
+    groups = [group.strip() for group in node_set or []]
+    if "" in groups:
+        raise ValueError("node_set names must not be blank")
+    groups = list(dict.fromkeys(groups)) or ["project-memory"]
+
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(150, connect=5)) as client:
             response = await client.post(
                 f"{API_URL}/api/v1/remember",
                 headers=headers(),
                 data={"datasetId": selected, "self_improvement": "false",
-                      "run_in_background": "false"},
+                      "run_in_background": "false", "node_set": groups},
                 files={"raw_data": (None, data)},
             )
     except httpx.RequestError as error:

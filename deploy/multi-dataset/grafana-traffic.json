@@ -1,7 +1,7 @@
 {
   "uid": "mcom-shared-memory-traffic",
   "title": "Shared Memory · Lưu lượng API",
-  "description": "Request từ MCP và HTTP client qua gateway. Số liệu được ghi khi request kết thúc.",
+  "description": "Request từ MCP và HTTP client qua gateway. Chọn dataset để xem các lượt đã được Cognee xác định và cấp quyền.",
   "tags": ["shared-memory", "api"],
   "schemaVersion": 41,
   "timezone": "browser",
@@ -9,6 +9,25 @@
   "time": {"from": "now-24h", "to": "now"},
   "templating": {
     "list": [
+      {
+        "name": "dataset",
+        "label": "Dataset",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "cpw-prometheus"
+        },
+        "query": "query_result(max by (dataset, dataset_id) (max_over_time(shared_memory_dataset_info{job=\"mcom-shared-memory\"}[$__range])))",
+        "regex": "/dataset=\"(?<text>(?:[^\"\\\\]|\\\\.)*)\",\\s*dataset_id=\"(?<value>[a-f0-9-]+)\"/",
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": true,
+        "allValue": "^$",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
       {
         "name": "operation",
         "label": "Thao tác",
@@ -35,7 +54,7 @@
       "options": {"graphMode": "none", "colorMode": "none"},
       "targets": [
         {"refId": "A", "instant": true, "range": false,
-         "expr": "sum(increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\"}[$__range]))"}
+         "expr": "sum(increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\",dataset_id=~\"${dataset:regex}\"}[$__range]))"}
       ]
     },
     {
@@ -48,7 +67,7 @@
       "options": {"graphMode": "none", "colorMode": "value"},
       "targets": [
         {"refId": "A", "instant": true, "range": false,
-         "expr": "sum(increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\",status_class=\"4xx\"}[$__range]))"}
+         "expr": "sum(increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\",dataset_id=~\"${dataset:regex}\",status_class=\"4xx\"}[$__range]))"}
       ]
     },
     {
@@ -61,7 +80,7 @@
       "options": {"graphMode": "none", "colorMode": "value"},
       "targets": [
         {"refId": "A", "instant": true, "range": false,
-         "expr": "sum(increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\",status_class=\"5xx\"}[$__range]))"}
+         "expr": "sum(increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\",dataset_id=~\"${dataset:regex}\",status_class=\"5xx\"}[$__range]))"}
       ]
     },
     {
@@ -74,7 +93,7 @@
       "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
       "targets": [
         {"refId": "A", "legendFormat": "{{operation}}",
-         "expr": "(60 * sum by (operation) (rate(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\"}[$__rate_interval]))) > 0"}
+         "expr": "(60 * sum by (operation) (rate(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\",dataset_id=~\"${dataset:regex}\"}[$__rate_interval]))) > 0"}
       ]
     },
     {
@@ -87,7 +106,7 @@
       "options": {"orientation": "horizontal", "displayMode": "basic"},
       "targets": [
         {"refId": "A", "instant": true, "range": false, "legendFormat": "{{operation}}",
-         "expr": "sort_desc(sum by (operation) (increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\"}[$__range]))) > 0"}
+         "expr": "sort_desc(sum by (operation) (increase(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\",dataset_id=~\"${dataset:regex}\"}[$__range]))) > 0"}
       ]
     },
     {
@@ -101,7 +120,7 @@
       "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
       "targets": [
         {"refId": "A", "legendFormat": "{{operation}}",
-         "expr": "histogram_quantile(0.95, sum by (operation, le) (rate(shared_memory_http_request_duration_seconds_bucket{job=\"mcom-shared-memory\",operation=~\"$operation\"}[$__rate_interval])))"}
+         "expr": "histogram_quantile(0.95, sum by (operation, le) (rate(shared_memory_http_request_duration_seconds_bucket{job=\"mcom-shared-memory\",operation=~\"$operation\",dataset_id=~\"${dataset:regex}\"}[$__rate_interval])))"}
       ]
     },
     {
@@ -114,7 +133,7 @@
       "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
       "targets": [
         {"refId": "A", "legendFormat": "{{status_class}}",
-         "expr": "(60 * sum by (status_class) (rate(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\"}[$__rate_interval]))) > 0"}
+         "expr": "(60 * sum by (status_class) (rate(shared_memory_http_requests_total{job=\"mcom-shared-memory\",operation=~\"$operation\",dataset_id=~\"${dataset:regex}\"}[$__rate_interval]))) > 0"}
       ]
     }
   ]

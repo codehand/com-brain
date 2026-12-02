@@ -12,6 +12,7 @@ coordinated = os.environ.get("PGGRAPH_COGNIFY_COORDINATION") == "1"
 fenced = os.environ.get("PGGRAPH_ROLLBACK_FENCING") == "1"
 sigkill_recovery = os.environ.get("PGGRAPH_SIGKILL_RECOVERY") == "1"
 cpw_responses = os.environ.get("PGGRAPH_CPW_RESPONSES") == "1"
+dataset_traffic = os.environ.get("PGGRAPH_DATASET_TRAFFIC") == "1"
 if coordinated and not profiling:
     raise RuntimeError("Build with the timing probes when testing cognify coordination")
 if fenced and not coordinated:
@@ -357,5 +358,77 @@ if cpw_responses:
         ), (
             "import importlib.util\n",
             "import importlib.util\nimport os\n",
+        )],
+    )
+
+if dataset_traffic:
+    copyfile("/tmp/pggraph-dataset-traffic.py", ROOT / "_dataset_traffic.py")
+    patch(
+        "api/client.py",
+        "a65e9a93727cf18d0b20da753f510c161909bc16e7f5f143c7a648123f6795e3",
+        [(
+            "from fastapi import FastAPI, Request, status\n",
+            "from fastapi import FastAPI, Request, status\n\n"
+            "from cognee._dataset_traffic import DatasetTrafficHeaders\n",
+        ), (
+            'app = FastAPI(debug=app_environment != "prod", lifespan=lifespan)\n',
+            'app = FastAPI(debug=app_environment != "prod", lifespan=lifespan)\n'
+            "app.add_middleware(DatasetTrafficHeaders)\n",
+        )],
+    )
+    patch(
+        "modules/users/permissions/methods/get_specific_user_permission_datasets.py",
+        "5b0505ecff9619c13fc4d19c2c55d9cba534058c6479a885275ba543264c435b",
+        [(
+            "from uuid import UUID\n",
+            "from uuid import UUID\n\nfrom cognee._dataset_traffic import record_datasets\n",
+        ), (
+            "    return search_datasets\n",
+            "    if dataset_ids:\n        record_datasets(search_datasets)\n    return search_datasets\n",
+        )],
+    )
+    patch(
+        "modules/data/methods/get_authorized_dataset_by_name.py",
+        "c045433e6114f16d0b2315ff744973bf9bb8051794d036061282d7fb805b71c6",
+        [(
+            "from cognee.modules.data.methods.get_authorized_existing_datasets import (",
+            "from cognee._dataset_traffic import record_datasets\n"
+            "from cognee.modules.data.methods.get_authorized_existing_datasets import (",
+        ), (
+            "    return next((dataset for dataset in authorized_datasets if dataset.name == dataset_name), None)\n",
+            "    dataset = next((item for item in authorized_datasets if item.name == dataset_name), None)\n"
+            "    if dataset is not None:\n        record_datasets([dataset])\n    return dataset\n",
+        )],
+    )
+    patch(
+        "modules/data/methods/create_authorized_dataset.py",
+        "4712ff32da8179b530d26a2fe8139a9618da297c31f146e5a95c86e6da4e728d",
+        [(
+            "import logging\n",
+            "import logging\n\nfrom cognee._dataset_traffic import record_datasets\n",
+        ), (
+            "    return new_dataset\n",
+            "    record_datasets([new_dataset])\n    return new_dataset\n",
+        )],
+    )
+    patch(
+        "modules/search/methods/search.py",
+        "0558e654424962d345319a2d6c2bc03d3c9e0d84bf6d72e03b31581632e71304",
+        [(
+            "    async def _search(datasets: list[Dataset], widening: bool = False) -> list[SearchResultPayload]:\n",
+            "    async def _search(datasets: list[Dataset], widening: bool = False) -> list[SearchResultPayload]:\n"
+            "        from cognee._dataset_traffic import record_datasets\n\n"
+            "        record_datasets(datasets)\n",
+        )],
+    )
+    patch(
+        "api/v1/datasets/routers/get_datasets_router.py",
+        "070c633d87bc0388fd1a684c2ec2edd41668d13753a7d864aa2c64e56084d025",
+        [(
+            '            datasets = await get_all_user_permission_datasets(user, "read")\n\n'
+            "            return datasets\n",
+            "            from cognee._dataset_traffic import record_datasets\n\n"
+            '            datasets = await get_all_user_permission_datasets(user, "read")\n'
+            "            record_datasets(datasets)\n            return datasets\n",
         )],
     )

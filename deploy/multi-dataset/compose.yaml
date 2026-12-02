@@ -54,7 +54,7 @@ x-cognee-env: &cognee-env
   CORS_ALLOWED_ORIGINS: http://shared-memory.localhost:42864,http://127.0.0.1:42864,http://localhost:42864
 
 x-api: &api
-  image: mcom-pggraph-cpw-responses:sdk55-f01
+  image: mcom-pggraph-cpw-responses:sdk55-f01-dataset-traffic
   build:
     context: ../../poc/postgres-graph
     dockerfile: Dockerfile.hardening
@@ -64,6 +64,7 @@ x-api: &api
       PGGRAPH_ROLLBACK_FENCING: "1"
       PGGRAPH_SIGKILL_RECOVERY: "1"
       PGGRAPH_CPW_RESPONSES: "1"
+      PGGRAPH_DATASET_TRAFFIC: "1"
   restart: unless-stopped
   environment: *cognee-env
   volumes:
