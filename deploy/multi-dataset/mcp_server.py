@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["fastmcp==3.4.11", "httpx==0.28.1"]
+# ///
 """One-principal stdio MCP bridge for the shared memory service.
 
 The API key and allowed dataset UUIDs come from a private per-user env file.

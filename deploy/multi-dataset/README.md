@@ -117,7 +117,11 @@ historical data records; it cannot log in. An internal system user remains for
 service administration. Reader write and delete returned HTTP 403 on a
 disposable dataset, which Owner then deleted.
 
-`mcp-run.sh` starts a per-user stdio bridge inside the Docker network. It uses
+`mcp-run.sh` starts a per-user stdio bridge as a host process with
+[`uv`](https://docs.astral.sh/uv/). Its pinned dependencies are in
+`mcp_server.py.lock`; the first start downloads them into the uv cache. The
+bridge exits when its client session closes, and it reaches the gateway at
+`http://127.0.0.1:18110`. It uses
 `~/.config/m-com-brain/mcp/shared-memory-owner.env` by default. Set
 `SHARED_MEMORY_MCP_CREDENTIAL_FILE` to the full path to
 `shared-memory-reader.env` for a Reader client. The files hold distinct API
@@ -146,7 +150,7 @@ retrying.
    its full path as `SHARED_MEMORY_MCP_CREDENTIAL_FILE`.
 
    ```dotenv
-   COGNEE_API_URL=http://ui-proxy:18110
+   COGNEE_API_URL=http://127.0.0.1:18110
    COGNEE_DATASET_IDS=<dataset UUID or comma-separated UUIDs>
    COGNEE_API_KEY=<key returned by Cognee>
    ```

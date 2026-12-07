@@ -54,7 +54,7 @@ def main():
         key_id = result.get("id")
         if status != 200 or not key or not key_id:
             raise RuntimeError(f"API key creation did not return a complete receipt for {role}")
-        lines = ["COGNEE_API_URL=http://ui-proxy:18110",
+        lines = ["COGNEE_API_URL=http://127.0.0.1:18110",
                  "COGNEE_DATASET_IDS=" + ",".join(DATASETS.values()),
                  "COGNEE_API_KEY=" + key]
         write_private(file, "\n".join(lines) + "\n")
