@@ -29,13 +29,13 @@ For a confirmed, durable fact, call
 `remember(data="...", dataset_id="3c37a4ee-ace8-5f28-bfa0-eecb2dfa3892")`.
 Write one short self-contained statement with enough context to be useful in a
 new session. Exclude secrets, access tokens, passwords, and raw transcripts.
-The bridge writes synchronously. Inspect the receipt for `status=completed`
-and the expected dataset UUID. If the receipt is missing or unclear, check
-count and content before retrying; a timed-out write may have completed.
+The bridge writes synchronously and returns a receipt only when the write
+completed for the requested dataset; otherwise it raises an error. If an error
+leaves the outcome unknown, check count and content before retrying; a
+timed-out write may have completed.
 `items_processed` can include items already completed and skipped by incremental
 `cognify`; it does not show how many items were extracted again. Check the
 pipeline's processed/skipped counts before inferring work or future latency.
-Verify with a focused `recall` using `search_type="CHUNKS"` and the same UUID.
 
 ## Scope
 
