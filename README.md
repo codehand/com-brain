@@ -90,4 +90,10 @@ The first version of the stack is described in [legacy-stack-readme.md](memory-b
 
 <br>
 
+## License
+
+[MIT](LICENSE). Cognee, which this repo installs and patches, keeps its own [Apache 2.0 license](https://github.com/topoteretes/cognee/blob/main/LICENSE).
+
+<br>
+
 Built by [Mofy](https://codehand.github.io/), a business builder in Ho Chi Minh City. Have a process to fix or a product to start? Write to [tamthanh770@gmail.com](mailto:tamthanh770@gmail.com).
